@@ -494,7 +494,7 @@ for attachment in gmail_files:
 
 if gmail_invoices:
     labels = [
-        f"{entry['label']} · {entry['date']} · {entry['filename']}"
+        f"{entry['label']} · {entry['date']}"
         for entry in gmail_invoices
     ]
     selected_index = st.selectbox(
