@@ -593,11 +593,8 @@ if invoice and invoice.get("items"):
     st.markdown('<div class="step-label">03 · Revisar y clasificar</div>', unsafe_allow_html=True)
     with st.container(border=True):
         st.markdown(f"**{proveedor or 'Proveedor no identificado'}**")
-        meta_left, meta_right = st.columns(2)
-        meta_left.caption("FECHA")
-        meta_left.write(fecha or "No identificada")
-        meta_right.caption("ARCHIVO")
-        meta_right.write(invoice.get("filename","Factura XML"))
+        st.caption("FECHA")
+        st.write(fecha or "No identificada")
         st.divider()
         st.metric("Total de la factura", f"${total:,.0f}")
         # Usa la forma gramatical correcta según la cantidad real de líneas.
