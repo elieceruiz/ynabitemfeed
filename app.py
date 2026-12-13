@@ -211,6 +211,17 @@ st.markdown(
         fill: #a2abb8 !important;
     }
 
+    /* Los desplegables son de selección, no campos de búsqueda:
+       se oculta el input interno que BaseWeb usa para escribir/filtrar opciones. */
+    [data-baseweb="select"] input {
+        display: none !important;
+        width: 0 !important;
+        min-width: 0 !important;
+        opacity: 0 !important;
+        caret-color: transparent !important;
+        pointer-events: none !important;
+    }
+
     [data-baseweb="select"] svg {
         fill: var(--muted) !important;
         color: var(--muted) !important;
