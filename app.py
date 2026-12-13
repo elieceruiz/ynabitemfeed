@@ -573,7 +573,7 @@ selected_id = st.selectbox(
     index=cuenta_ids.index(cuenta_inicial) if cuenta_inicial in cuenta_ids else None,
     format_func=lambda account_id: (
         f"{cuenta_por_id[account_id]['name']} · "
-        f"{cuenta_por_id[account_id].get('type', 'Cuenta')}"
+        f"{cuenta_por_id[account_id].get('type', 'Account')}"
     ),
     placeholder="Select a YNAB account",
     key="ynab_account_id",
