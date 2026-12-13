@@ -2,6 +2,8 @@
 import base64
 import io
 import zipfile
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import streamlit as st
 from google.oauth2.credentials import Credentials
@@ -78,7 +80,24 @@ def obtener_adjuntos(service, dias):
             ).execute()
             payload = detail.get("payload", {})
             parts = payload.get("parts") or [payload]
+
+            # internalDate de Gmail es el instante de recepción del mensaje
+            # (epoch en milisegundos). Se convierte a hora local de Colombia.
+            internal_date = detail.get("internalDate")
+            received_time = None
+            if internal_date:
+                try:
+                    received_time = datetime.fromtimestamp(
+                        int(internal_date) / 1000,
+                        tz=ZoneInfo("America/Bogota"),
+                    ).strftime("%H:%M")
+                except (TypeError, ValueError, OverflowError):
+                    received_time = None
+
+            start = len(archivos)
             _recorrer_partes(parts, message["id"], service, archivos)
+            for archivo in archivos[start:]:
+                archivo["received_time"] = received_time
 
         page_token = response.get("nextPageToken")
         if not page_token:
