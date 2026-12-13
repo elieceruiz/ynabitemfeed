@@ -323,6 +323,29 @@ st.markdown(
 
     .budget-name {
         font-size: 1.05rem;
+        line-height: 1.45;
+        overflow-wrap: anywhere;
+    }
+
+    .confirmation-count {
+        color: var(--ink);
+        font-weight: 700;
+        line-height: 1.4;
+        margin-bottom: .55rem;
+    }
+
+    .confirmation-budget {
+        color: var(--ink);
+        font-weight: 650;
+        line-height: 1.45;
+        overflow-wrap: anywhere;
+        margin-bottom: .35rem;
+    }
+
+    .confirmation-account {
+        color: var(--muted);
+        line-height: 1.45;
+        overflow-wrap: anywhere;
     }
 
     .product-price {
@@ -366,11 +389,33 @@ st.markdown(
         }
 
         .block-container {
-            padding: 4.25rem 1rem 3rem;
+            padding: 3.75rem .8rem 2.25rem;
         }
 
         h1 {
-            font-size: 2rem;
+            font-size: 1.85rem;
+            line-height: 1.15;
+        }
+
+        [data-testid="stVerticalBlockBorderWrapper"] {
+            padding: .15rem;
+            border-radius: 12px !important;
+        }
+
+        .budget-name {
+            font-size: .98rem;
+            line-height: 1.5;
+        }
+
+        .confirmation-count,
+        .confirmation-budget,
+        .confirmation-account {
+            font-size: .94rem;
+            line-height: 1.55;
+        }
+
+        [data-testid="stMarkdownContainer"] p {
+            line-height: 1.5;
         }
 
         [data-testid="stMetric"] {
@@ -413,7 +458,8 @@ if cuenta_inicial not in cuenta_ids:
 
 with st.container(border=True):
     st.markdown('<div class="budget-label">Presupuesto conectado</div>', unsafe_allow_html=True)
-    st.markdown(f'<div class="budget-name">{html.escape(str(budget_name))}</div>', unsafe_allow_html=True)
+    budget_name_display = str(budget_name).replace(" — ", " · ").replace(" – ", " · ")
+    st.markdown(f'<div class="budget-name">{html.escape(budget_name_display)}</div>', unsafe_allow_html=True)
     st.caption("Conexión activa con YNAB")
 
 # PASO 1 — CUENTA: el usuario elige dónde registrar los gastos.
@@ -631,9 +677,11 @@ if invoice and invoice.get("items"):
         )
 
     with st.container(border=True):
-        st.write(
-            f"{mensaje_confirmacion} "
-            f"**{budget_name} → {cuenta_por_id[selected_id]['name']}**."
+        st.markdown(
+            f'<div class="confirmation-count">{mensaje_confirmacion.replace("**", "")}.</div>'
+            f'<div class="confirmation-budget">{html.escape(str(budget_name).replace(" — ", " · ").replace(" – ", " · "))}</div>'
+            f'<div class="confirmation-account">Cuenta de destino: <strong>{html.escape(str(cuenta_por_id[selected_id]["name"]))}</strong></div>',
+            unsafe_allow_html=True,
         )
         st.caption("Comprueba los productos, importes y categorías antes de enviar.")
 
