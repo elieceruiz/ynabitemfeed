@@ -516,8 +516,8 @@ if invoice and invoice.get("items"):
             row_left, row_right = st.columns([4,1.35], vertical_alignment="center")
             with row_left:
                 hora = item.get("hora")
-            nombre_mostrado = f"{product} ({hora})" if hora else product
-            st.markdown(f'<div class="product-name">{html.escape(nombre_mostrado)}</div>', unsafe_allow_html=True)
+                nombre_mostrado = f"{product} ({hora})" if hora else product
+                st.markdown(f'<div class="product-name">{html.escape(nombre_mostrado)}</div>', unsafe_allow_html=True)
             with row_right:
                 st.markdown(f'<div class="product-price">${price:,.0f}</div>', unsafe_allow_html=True)
             category = st.selectbox(
