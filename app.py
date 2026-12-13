@@ -367,82 +367,58 @@ if selected_id:
 else:
     st.caption("Selecciona una cuenta activa para continuar.")
 
-# PASO 2 — ORIGEN: permite trabajar desde un XML local o desde Gmail.
-# Los dos caminos producen el mismo objeto `invoice` para reutilizar el flujo.
-st.markdown('<div class="step-label">02 · Añadir factura</div>', unsafe_allow_html=True)
-source = st.radio(
-    "Origen de la factura",
-    ["Subir XML", "Buscar en Gmail"],
-    horizontal=True,
-    label_visibility="collapsed",
-    key="invoice_source",
-)
+# PASO 2 — ORIGEN: las facturas se buscan exclusivamente en Gmail.
+# La búsqueda conserva el botón explícito para evitar consultas repetidas en cada rerun.
+st.markdown('<div class="step-label">02 · Buscar factura en Gmail</div>', unsafe_allow_html=True)
 invoice = None
 
-if source == "Subir XML":
-    uploaded = st.file_uploader(
-        "Selecciona el archivo XML de tu factura",
-        type=["xml"],
-        help="Se procesa para extraer proveedor, fecha, productos e importes.",
-        label_visibility="collapsed",
-    )
-    if uploaded is not None:
+with st.container(border=True):
+    st.markdown("**Busca facturas recibidas por correo**")
+    left, right = st.columns([1, 1.35], vertical_alignment="bottom")
+    with left:
+        dias = st.number_input("Antigüedad", min_value=1, max_value=365, value=2, step=1)
+    with right:
+        buscar = st.button("Buscar facturas", use_container_width=True)
+    if buscar:
         try:
-            items, date, supplier, total = leer_factura(uploaded)
-            invoice = {
-                "items": items, "date": date, "supplier": supplier,
-                "total": total, "filename": uploaded.name,
-            }
+            with st.spinner("Consultando Gmail…"):
+                service = conectar_gmail()
+                st.session_state["gmail_archivos"] = obtener_adjuntos(service, int(dias))
+            st.success(f"Se encontraron {len(st.session_state['gmail_archivos'])} adjuntos.")
         except Exception as exc:
-            st.error(f"No se pudo leer el XML: {exc}")
+            st.error(f"No se pudieron consultar los correos: {exc}")
+
+gmail_files = st.session_state.get("gmail_archivos", [])
+gmail_invoices = []
+for attachment in gmail_files:
+    xml_bytes = extraer_xml(attachment)
+    if not xml_bytes:
+        continue
+    try:
+        items, date, supplier, total = leer_factura(io.BytesIO(xml_bytes))
+        if items and date and supplier:
+            gmail_invoices.append({
+                "label": f"{supplier} · ${total:,.0f}" if total is not None else f"{supplier} · {date}",
+                "filename": attachment.get("filename", "factura.xml"),
+                "items": items, "date": date, "supplier": supplier, "total": total,
+            })
+    except Exception:
+        continue
+
+if gmail_invoices:
+    labels = [
+        f"{entry['label']} · {entry['date']} · {entry['filename']}"
+        for entry in gmail_invoices
+    ]
+    selected_index = st.selectbox(
+        "Facturas encontradas", range(len(gmail_invoices)),
+        format_func=lambda index: labels[index], key="gmail_invoice_choice",
+    )
+    invoice = gmail_invoices[selected_index]
+elif st.session_state.get("gmail_archivos") is not None:
+    st.info("No encontramos facturas XML válidas en esos adjuntos.")
 else:
-    with st.container(border=True):
-        st.markdown("**Busca facturas recibidas por correo**")
-        left, right = st.columns([1, 1.35], vertical_alignment="bottom")
-        with left:
-            dias = st.number_input("Antigüedad", min_value=1, max_value=365, value=10, step=1)
-        with right:
-            buscar = st.button("Buscar facturas", use_container_width=True)
-        if buscar:
-            try:
-                with st.spinner("Consultando Gmail…"):
-                    service = conectar_gmail()
-                    st.session_state["gmail_archivos"] = obtener_adjuntos(service, int(dias))
-                st.success(f"Se encontraron {len(st.session_state['gmail_archivos'])} adjuntos.")
-            except Exception as exc:
-                st.error(f"No se pudieron consultar los correos: {exc}")
-
-    gmail_files = st.session_state.get("gmail_archivos", [])
-    gmail_invoices = []
-    for attachment in gmail_files:
-        xml_bytes = extraer_xml(attachment)
-        if not xml_bytes:
-            continue
-        try:
-            items, date, supplier, total = leer_factura(io.BytesIO(xml_bytes))
-            if items and date and supplier:
-                gmail_invoices.append({
-                    "label": f"{supplier} · ${total:,.0f}" if total is not None else f"{supplier} · {date}",
-                    "filename": attachment.get("filename", "factura.xml"),
-                    "items": items, "date": date, "supplier": supplier, "total": total,
-                })
-        except Exception:
-            continue
-
-    if gmail_invoices:
-        labels = [
-            f"{entry['label']} · {entry['date']} · {entry['filename']}"
-            for entry in gmail_invoices
-        ]
-        selected_index = st.selectbox(
-            "Facturas encontradas", range(len(gmail_invoices)),
-            format_func=lambda index: labels[index], key="gmail_invoice_choice",
-        )
-        invoice = gmail_invoices[selected_index]
-    elif st.session_state.get("gmail_archivos") is not None:
-        st.info("No encontramos facturas XML válidas en esos adjuntos.")
-    else:
-        st.caption("La búsqueda utiliza acceso de solo lectura a Gmail.")
+    st.caption("La búsqueda utiliza acceso de solo lectura a Gmail.")
 
 if invoice and not invoice.get("items"):
     st.warning("El archivo se abrió, pero no contiene líneas de productos válidas.")
