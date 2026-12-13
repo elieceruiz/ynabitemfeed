@@ -678,7 +678,7 @@ if invoice and invoice.get("items"):
 
     with st.container(border=True):
         st.markdown(
-            f'<div class="confirmation-count">{mensaje_confirmacion.replace("**", "")}.</div>'
+            f'<div class="confirmation-count">{mensaje_confirmacion.replace("**", "").removesuffix(" en")}.</div>'
             f'<div class="confirmation-budget">{html.escape(str(budget_name).replace(" — ", " · ").replace(" – ", " · "))}</div>'
             f'<div class="confirmation-account">Cuenta de destino: <strong>{html.escape(str(cuenta_por_id[selected_id]["name"]))}</strong></div>',
             unsafe_allow_html=True,
