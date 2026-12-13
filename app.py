@@ -1,6 +1,7 @@
 """Factura → YNAB: interfaz minimalista para importar y clasificar facturas."""
 import html
 import io
+from concurrent.futures import ThreadPoolExecutor
 
 import streamlit as st
 
@@ -45,6 +46,17 @@ except ImportError:
 
 
 from ynab_api import obtener_contexto_ynab, traer_categorias, crear_transacciones
+
+
+@st.cache_resource
+def _gmail_executor():
+    """Un único worker reutilizable: la consulta Gmail no bloquea el render."""
+    return ThreadPoolExecutor(max_workers=1)
+
+
+def _consultar_gmail_en_segundo_plano(dias):
+    service = conectar_gmail()
+    return obtener_adjuntos(service, int(dias))
 
 
 # Configuración global de Streamlit: se mantiene centrada y sin barra lateral.
@@ -413,8 +425,8 @@ if selected_id:
 else:
     st.caption("Selecciona una cuenta activa para continuar.")
 
-# PASO 2 — ORIGEN: las facturas se buscan exclusivamente en Gmail.
-# La búsqueda conserva el botón explícito para evitar consultas repetidas en cada rerun.
+# PASO 2 — ORIGEN: Gmail se consulta automáticamente al abrir la página.
+# La consulta corre en un worker para no bloquear el primer render de Streamlit.
 st.markdown('<div class="step-label">02 · Buscar factura en Gmail</div>', unsafe_allow_html=True)
 invoice = None
 
@@ -425,14 +437,42 @@ with st.container(border=True):
         dias = st.number_input("Antigüedad", min_value=1, max_value=365, value=2, step=1)
     with right:
         buscar = st.button("Buscar facturas", use_container_width=True)
+
+    # Primera visita de esta sesión: equivale a pulsar Buscar facturas.
+    if "gmail_search_started" not in st.session_state:
+        st.session_state["gmail_search_started"] = True
+        st.session_state["gmail_future"] = _gmail_executor().submit(
+            _consultar_gmail_en_segundo_plano, int(dias)
+        )
+        st.session_state["gmail_search_error"] = None
+
+    # La búsqueda manual sigue disponible para actualizar los resultados.
     if buscar:
+        st.session_state["gmail_future"] = _gmail_executor().submit(
+            _consultar_gmail_en_segundo_plano, int(dias)
+        )
+        st.session_state["gmail_search_error"] = None
+
+@st.fragment(run_every="1s")
+def _mostrar_estado_busqueda_gmail():
+    future = st.session_state.get("gmail_future")
+    if future is None:
+        return
+    if future.done():
         try:
-            with st.spinner("Consultando Gmail…"):
-                service = conectar_gmail()
-                st.session_state["gmail_archivos"] = obtener_adjuntos(service, int(dias))
-            st.success(f"Se encontraron {len(st.session_state['gmail_archivos'])} adjuntos.")
+            st.session_state["gmail_archivos"] = future.result()
+            st.session_state["gmail_search_error"] = None
         except Exception as exc:
-            st.error(f"No se pudieron consultar los correos: {exc}")
+            st.session_state["gmail_search_error"] = str(exc)
+        st.session_state["gmail_future"] = None
+        st.rerun()
+    elif not future.cancelled():
+        st.caption("Consultando Gmail en segundo plano…")
+
+_mostrar_estado_busqueda_gmail()
+
+if st.session_state.get("gmail_search_error"):
+    st.error(f"No se pudieron consultar los correos: {st.session_state['gmail_search_error']}")
 
 gmail_files = st.session_state.get("gmail_archivos", [])
 gmail_invoices = []
