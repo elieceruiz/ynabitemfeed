@@ -434,7 +434,7 @@ with st.container(border=True):
     st.markdown("**Busca facturas recibidas por correo**")
     left, right = st.columns([1, 1.35], vertical_alignment="bottom")
     with left:
-        dias = st.number_input("Antigüedad", min_value=1, max_value=365, value=2, step=1)
+        dias = st.number_input("Antigüedad (días)", min_value=1, max_value=365, value=2, step=1)
     with right:
         buscar = st.button("Buscar facturas", use_container_width=True)
 
