@@ -327,25 +327,44 @@ st.markdown(
         overflow-wrap: anywhere;
     }
 
+    .confirmation-content {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+        padding: .65rem .45rem .8rem;
+    }
+
     .confirmation-count {
         color: var(--ink);
-        font-weight: 700;
-        line-height: 1.4;
-        margin-bottom: .55rem;
+        font-size: 1.08rem;
+        font-weight: 750;
+        line-height: 1.55;
+        overflow-wrap: anywhere;
+        margin: 0;
     }
 
     .confirmation-budget {
         color: var(--ink);
+        font-size: 1rem;
         font-weight: 650;
-        line-height: 1.45;
+        line-height: 1.65;
         overflow-wrap: anywhere;
-        margin-bottom: .35rem;
+        margin: 0;
     }
 
     .confirmation-account {
         color: var(--muted);
-        line-height: 1.45;
+        font-size: 1rem;
+        line-height: 1.65;
         overflow-wrap: anywhere;
+        margin: 0;
+    }
+
+    .confirmation-help {
+        color: var(--muted);
+        font-size: .95rem;
+        line-height: 1.65;
+        margin: 0;
     }
 
     .product-price {
@@ -407,11 +426,21 @@ st.markdown(
             line-height: 1.5;
         }
 
-        .confirmation-count,
+        .confirmation-content {
+            gap: 1.2rem;
+            padding: .75rem .55rem 1rem;
+        }
+
+        .confirmation-count {
+            font-size: 1.08rem;
+            line-height: 1.65;
+        }
+
         .confirmation-budget,
-        .confirmation-account {
-            font-size: .94rem;
-            line-height: 1.55;
+        .confirmation-account,
+        .confirmation-help {
+            font-size: 1rem;
+            line-height: 1.75;
         }
 
         [data-testid="stMarkdownContainer"] p {
@@ -675,12 +704,14 @@ if invoice and invoice.get("items"):
 
     with st.container(border=True):
         st.markdown(
+            f'<div class="confirmation-content">'
             f'<div class="confirmation-count">{mensaje_confirmacion.replace("**", "").removesuffix(" en")}.</div>'
             f'<div class="confirmation-budget">{html.escape(str(budget_name).replace(" — ", " · ").replace(" – ", " · "))}</div>'
-            f'<div class="confirmation-account">Cuenta de destino: <strong>{html.escape(str(cuenta_por_id[selected_id]["name"]))}</strong></div>',
+            f'<div class="confirmation-account">Cuenta de destino: <strong>{html.escape(str(cuenta_por_id[selected_id]["name"]))}</strong></div>'
+            f'<div class="confirmation-help">Comprueba los productos, importes y categorías antes de enviar.</div>'
+            f'</div>',
             unsafe_allow_html=True,
         )
-        st.caption("Comprueba los productos, importes y categorías antes de enviar.")
 
     # ENVÍO: una única acción explícita del usuario crea las transacciones.
     # La memoria de categorías se actualiza después de la confirmación de YNAB.
