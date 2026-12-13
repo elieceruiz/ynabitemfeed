@@ -360,10 +360,29 @@ st.markdown(
         overflow-wrap: anywhere;
     }
 
+    .budget-card-content {
+        display: flex;
+        flex-direction: column;
+        gap: .85rem;
+        padding: .65rem .45rem .75rem;
+    }
+
+    .budget-card-content .budget-label {
+        margin: 0;
+    }
+
     .budget-name {
         font-size: 1.05rem;
-        line-height: 1.45;
+        line-height: 1.65;
         overflow-wrap: anywhere;
+        margin: 0;
+    }
+
+    .budget-status {
+        color: var(--muted);
+        font-size: .95rem;
+        line-height: 1.6;
+        margin: 0;
     }
 
     .confirmation-content {
@@ -460,9 +479,19 @@ st.markdown(
             border-radius: 12px !important;
         }
 
+        .budget-card-content {
+            gap: 1rem;
+            padding: .8rem .55rem .9rem;
+        }
+
         .budget-name {
-            font-size: .98rem;
-            line-height: 1.5;
+            font-size: 1rem;
+            line-height: 1.7;
+        }
+
+        .budget-status {
+            font-size: .95rem;
+            line-height: 1.7;
         }
 
         .confirmation-content {
@@ -525,10 +554,15 @@ if cuenta_inicial not in cuenta_ids:
     cuenta_inicial = cuenta_ids[0] if len(cuentas) == 1 else None
 
 with st.container(border=True):
-    st.markdown('<div class="budget-label">Presupuesto conectado</div>', unsafe_allow_html=True)
     budget_name_display = str(budget_name).replace(" — ", " · ").replace(" – ", " · ")
-    st.markdown(f'<div class="budget-name">{html.escape(budget_name_display)}</div>', unsafe_allow_html=True)
-    st.caption("Conexión activa con YNAB")
+    st.markdown(
+        f'<div class="budget-card-content">'
+        f'<div class="budget-label">Presupuesto conectado</div>'
+        f'<div class="budget-name">{html.escape(budget_name_display)}</div>'
+        f'<div class="budget-status">Conexión activa con YNAB</div>'
+        f'</div>',
+        unsafe_allow_html=True,
+    )
 
 # PASO 1 — CUENTA: el usuario elige dónde registrar los gastos.
 # Se conserva el ID real de la cuenta; el nombre solo se usa para mostrarla.
