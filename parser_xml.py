@@ -95,6 +95,17 @@ def leer_factura(xml_file):
         fecha = fecha_node.text.strip()
 
 
+    # IssueTime en UBL contiene la hora local de emisión; conservar HH:MM
+    # en formato de 24 horas, ignorando segundos y el sufijo de zona horaria.
+    hora_emision = None
+    hora_node = invoice_root.find(".//{*}IssueTime")
+    if hora_node is not None and hora_node.text:
+        coincidencia_hora = re.match(r"^(\d{2}):(\d{2})", hora_node.text.strip())
+        if coincidencia_hora:
+            hora, minuto = map(int, coincidencia_hora.groups())
+            if 0 <= hora <= 23 and 0 <= minuto <= 59:
+                hora_emision = f"{hora:02d}:{minuto:02d}"
+
     proveedor = "Proveedor desconocido"
 
     supplier_node = invoice_root.find(".//{*}AccountingSupplierParty//{*}RegistrationName")
@@ -171,7 +182,8 @@ def leer_factura(xml_file):
         items.append({
             "producto": nombre_producto,
             "precio": precio_valor,
-            "cantidad": cantidad_valor
+            "cantidad": cantidad_valor,
+            "hora": hora_emision,
         })
 
 
