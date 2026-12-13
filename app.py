@@ -119,11 +119,34 @@ st.markdown(
     [data-testid="stVerticalBlockBorderWrapper"],
     [data-testid="stMetric"],
     [data-testid="stExpander"],
-    [data-testid="stAlert"] {
+    [data-testid="stAlert"],
+    [data-testid="stAlert"] > div {
         background: var(--surface) !important;
         border: 1px solid var(--border) !important;
         border-radius: 14px !important;
+        outline: none !important;
         box-shadow: none !important;
+    }
+
+    /* Streamlit aplica fondos propios a los estados success/info/warning/error.
+       Se fuerzan también sus capas internas para evitar paneles pastel claros. */
+    [data-testid="stAlert"] [data-testid],
+    [data-testid="stAlert"] [role="alert"],
+    [data-testid="stAlert"] > div > div {
+        background-color: var(--surface) !important;
+        color: var(--ink) !important;
+        border-color: var(--border) !important;
+    }
+
+    [data-testid="stAlert"] p,
+    [data-testid="stAlert"] span,
+    [data-testid="stAlert"] div {
+        color: var(--ink) !important;
+    }
+
+    [data-testid="stAlert"] svg {
+        color: var(--accent) !important;
+        fill: var(--accent) !important;
     }
 
     [data-testid="stVerticalBlockBorderWrapper"] {
@@ -144,7 +167,12 @@ st.markdown(
         color: var(--muted) !important;
     }
 
+    /* Selectbox BaseWeb: el fondo visible está en el control interno,
+       no necesariamente en el contenedor exterior de Streamlit. */
     [data-baseweb="select"] > div,
+    [data-baseweb="select"] > div > div,
+    [data-baseweb="select"] [role="combobox"],
+    [data-baseweb="select"] [aria-expanded],
     [data-testid="stNumberInput"] input,
     [data-testid="stTextInput"] input {
         background: var(--surface-raised) !important;
@@ -152,6 +180,7 @@ st.markdown(
         border: 1px solid var(--border) !important;
         border-radius: 10px !important;
         min-height: 2.8rem;
+        box-shadow: none !important;
     }
 
     [data-baseweb="select"] *,
@@ -159,6 +188,19 @@ st.markdown(
     [data-testid="stNumberInput"] input::placeholder,
     [data-testid="stTextInput"] input::placeholder {
         color: var(--ink) !important;
+    }
+
+    [data-baseweb="select"] svg {
+        fill: var(--muted) !important;
+        color: var(--muted) !important;
+    }
+
+    [data-baseweb="popover"] > div,
+    [data-baseweb="popover"] ul,
+    [data-baseweb="menu"] {
+        background: var(--surface) !important;
+        color: var(--ink) !important;
+        border: 1px solid var(--border) !important;
     }
 
     [data-baseweb="popover"],
@@ -214,11 +256,6 @@ st.markdown(
 
     [data-testid="stTabs"] [aria-selected="true"] {
         color: var(--accent) !important;
-    }
-
-    [data-testid="stAlert"] p,
-    [data-testid="stAlert"] span {
-        color: var(--ink) !important;
     }
 
     .app-eyebrow,
