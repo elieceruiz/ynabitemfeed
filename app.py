@@ -515,7 +515,9 @@ if invoice and invoice.get("items"):
         with st.container(border=True):
             row_left, row_right = st.columns([4,1.35], vertical_alignment="center")
             with row_left:
-                st.markdown(f'<div class="product-name">{html.escape(product)}</div>', unsafe_allow_html=True)
+                hora = item.get("hora")
+            nombre_mostrado = f"{product} ({hora})" if hora else product
+            st.markdown(f'<div class="product-name">{html.escape(nombre_mostrado)}</div>', unsafe_allow_html=True)
             with row_right:
                 st.markdown(f'<div class="product-price">${price:,.0f}</div>', unsafe_allow_html=True)
             category = st.selectbox(
@@ -525,6 +527,7 @@ if invoice and invoice.get("items"):
         selections.append({
             "producto":product, "precio":price, "categoria":category,
             "category_id":category_ids[category],
+            "memo":f"{product} ({item['hora']})" if item.get("hora") else product,
         })
 
     st.markdown('<div class="step-label">Confirmación</div>', unsafe_allow_html=True)
@@ -560,7 +563,7 @@ if invoice and invoice.get("items"):
             st.stop()
         rows = [{
             "category_id":item["category_id"], "proveedor":proveedor,
-            "precio":item["precio"], "fecha":fecha, "producto":item["producto"],
+            "precio":item["precio"], "fecha":fecha, "producto":item["memo"],
         } for item in selections]
         try:
             with st.spinner("Registrando la factura en YNAB…"):
