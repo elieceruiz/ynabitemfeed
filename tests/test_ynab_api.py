@@ -171,6 +171,7 @@ class ProductDescriptionCleaningTests(unittest.TestCase):
         xml = b"""<?xml version="1.0" encoding="UTF-8"?>
         <Invoice>
             <IssueDate>2026-11-12</IssueDate>
+            <IssueTime>14:37:52-05:00</IssueTime>
             <InvoiceLine>
                 <InvoicedQuantity>1</InvoicedQuantity>
                 <Item>
@@ -191,6 +192,7 @@ class ProductDescriptionCleaningTests(unittest.TestCase):
         )
         self.assertEqual(items[0]["precio"], 28325.0)
         self.assertEqual(items[0]["cantidad"], 1.0)
+        self.assertEqual(items[0]["hora"], "14:37")
 
 
 
