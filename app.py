@@ -61,7 +61,7 @@ def _consultar_gmail_en_segundo_plano(dias):
 
 # Configuración global de Streamlit: se mantiene centrada y sin barra lateral.
 st.set_page_config(
-    page_title="Factura → YNAB",
+    page_title="Invoice → YNAB",
     page_icon="🧾",
     layout="centered",
     initial_sidebar_state="collapsed",
@@ -529,10 +529,10 @@ st.markdown(
 )
 
 # CABECERA: identidad y descripción breve de la herramienta.
-st.markdown('<div class="app-eyebrow">Control de gastos · Importación</div>', unsafe_allow_html=True)
+st.markdown('<div class="app-eyebrow">Expense tracking · Import</div>', unsafe_allow_html=True)
 st.title("Factura → YNAB")
 st.markdown(
-    '<p class="app-subtitle">De la factura a tu presupuesto, sin registrar cada producto a mano.</p>',
+    '<p class="app-subtitle">From invoice to budget, without entering each item manually.</p>',
     unsafe_allow_html=True,
 )
 
@@ -544,7 +544,7 @@ try:
     budget_name = contexto["budget"]["name"]
     cuentas = contexto["accounts"]
 except Exception as exc:
-    st.error(f"No fue posible conectar con YNAB: {exc}")
+    st.error(f"Could not connect to YNAB: {exc}")
     st.stop()
 
 cuenta_ids = [account["id"] for account in cuentas]
@@ -557,18 +557,18 @@ with st.container(border=True):
     budget_name_display = str(budget_name).replace(" — ", " · ").replace(" – ", " · ")
     st.markdown(
         f'<div class="budget-card-content">'
-        f'<div class="budget-label">Presupuesto conectado</div>'
+        f'<div class="budget-label">Connected budget</div>'
         f'<div class="budget-name">{html.escape(budget_name_display)}</div>'
-        f'<div class="budget-status">Conexión activa con YNAB</div>'
+        f'<div class="budget-status">Connected to YNAB</div>'
         f'</div>',
         unsafe_allow_html=True,
     )
 
 # PASO 1 — CUENTA: el usuario elige dónde registrar los gastos.
 # Se conserva el ID real de la cuenta; el nombre solo se usa para mostrarla.
-st.markdown('<div class="step-label">01 · Cuenta de destino</div>', unsafe_allow_html=True)
+st.markdown('<div class="step-label">01 · Destination account</div>', unsafe_allow_html=True)
 selected_id = st.selectbox(
-    "¿En qué cuenta registrar los gastos?",
+    "Which account should receive these expenses?",
     options=cuenta_ids,
     index=cuenta_ids.index(cuenta_inicial) if cuenta_inicial in cuenta_ids else None,
     format_func=lambda account_id: (
@@ -580,24 +580,24 @@ selected_id = st.selectbox(
     label_visibility="collapsed",
 )
 if selected_id:
-    st.caption(f"Los gastos se registrarán en **{cuenta_por_id[selected_id]['name']}**.")
+    st.caption(f"Expenses will be recorded in **{cuenta_por_id[selected_id]['name']}**.")
 else:
-    st.caption("Selecciona una cuenta activa para continuar.")
+    st.caption("Select an active account to continue.")
 
 # PASO 2 — ORIGEN: Gmail se consulta automáticamente al abrir la página.
 # La consulta corre en un worker para no bloquear el primer render de Streamlit.
-st.markdown('<div class="step-label">02 · Buscar factura en Gmail</div>', unsafe_allow_html=True)
+st.markdown('<div class="step-label">02 · Find invoices in Gmail</div>', unsafe_allow_html=True)
 invoice = None
 
 with st.container(border=True):
-    st.markdown("**Busca facturas recibidas por correo**")
+    st.markdown("**Find invoices received by email**")
     left, right = st.columns([1, 1.35], vertical_alignment="bottom")
     with left:
-        dias = st.number_input("Antigüedad (días)", min_value=1, max_value=365, value=2, step=1)
+        dias = st.number_input("Age (days)", min_value=1, max_value=365, value=2, step=1)
     with right:
-        buscar = st.button("Buscar facturas", use_container_width=True)
+        buscar = st.button("Search invoices", use_container_width=True)
 
-    # Primera visita de esta sesión: equivale a pulsar Buscar facturas.
+    # Primera visita de esta sesión: equivale a pulsar Search invoices.
     if "gmail_search_started" not in st.session_state:
         st.session_state["gmail_search_started"] = True
         st.session_state["gmail_future"] = _gmail_executor().submit(
@@ -626,12 +626,12 @@ def _mostrar_estado_busqueda_gmail():
         st.session_state["gmail_future"] = None
         st.rerun()
     elif not future.cancelled():
-        st.caption("Consultando Gmail en segundo plano…")
+        st.caption("Searching Gmail in the background…")
 
 _mostrar_estado_busqueda_gmail()
 
 if st.session_state.get("gmail_search_error"):
-    st.error(f"No se pudieron consultar los correos: {st.session_state['gmail_search_error']}")
+    st.error(f"Could not search emails: {st.session_state['gmail_search_error']}")
 
 gmail_files = st.session_state.get("gmail_archivos", [])
 gmail_invoices = []
@@ -657,17 +657,17 @@ if gmail_invoices:
         for entry in gmail_invoices
     ]
     selected_index = st.selectbox(
-        "Facturas encontradas", range(len(gmail_invoices)),
+        "Invoices found", range(len(gmail_invoices)),
         format_func=lambda index: labels[index], key="gmail_invoice_choice",
     )
     invoice = gmail_invoices[selected_index]
 elif st.session_state.get("gmail_archivos") is not None:
-    st.info("No encontramos facturas XML válidas en esos adjuntos.")
+    st.info("No valid invoice XML files were found in those attachments.")
 else:
-    st.caption("La búsqueda utiliza acceso de solo lectura a Gmail.")
+    st.caption("This search uses read-only access to Gmail.")
 
 if invoice and not invoice.get("items"):
-    st.warning("El archivo se abrió, pero no contiene líneas de productos válidas.")
+    st.warning("The file was opened, but it contains no valid product lines.")
 
 # PASO 3 — REVISIÓN: a partir de aquí ambos orígenes comparten el proceso.
 # Se revisan los datos de cabecera, se clasifican productos y se confirma el envío.
@@ -692,36 +692,36 @@ if invoice and invoice.get("items"):
     if total is None:
         total = sum(float(item.get("precio",0)) for item in items)
 
-    st.markdown('<div class="step-label">03 · Revisar y clasificar</div>', unsafe_allow_html=True)
+    st.markdown('<div class="step-label">03 · Review and categorize</div>', unsafe_allow_html=True)
     with st.container(border=True):
-        st.markdown(f"**{proveedor or 'Proveedor no identificado'}**")
+        st.markdown(f"**{proveedor or 'Unknown supplier'}**")
         st.markdown(
-            f'<div class="invoice-date"><span>FECHA</span><strong>{html.escape(str(fecha or "No identificada"))}</strong></div>'
-            f'<div class="invoice-total"><span>Total de la factura</span><strong>${total:,.0f}</strong></div>',
+            f'<div class="invoice-date"><span>DATE</span><strong>{html.escape(str(fecha or "Not identified"))}</strong></div>'
+            f'<div class="invoice-total"><span>Invoice total</span><strong>${total:,.0f}</strong></div>',
             unsafe_allow_html=True,
         )
         # Usa la forma gramatical correcta según la cantidad real de líneas.
         # Este contador describe las líneas extraídas, no productos agrupados.
         cantidad_productos = len(items)
         if cantidad_productos == 0:
-            texto_productos = "No se detectaron productos"
+            texto_productos = "No products detected"
         elif cantidad_productos == 1:
-            texto_productos = "1 producto detectado"
+            texto_productos = "1 product detected"
         else:
-            texto_productos = f"{cantidad_productos} productos detectados"
+            texto_productos = f"{cantidad_productos} products detected"
         st.caption(texto_productos)
 
     if not selected_id:
-        st.warning("Selecciona una cuenta activa de YNAB antes de continuar.")
+        st.warning("Select an active YNAB account before continuing.")
         st.stop()
 
     try:
         categorias = traer_categorias(budget_id)
     except Exception as exc:
-        st.error(f"No se pudieron cargar las categorías de YNAB: {exc}")
+        st.error(f"Could not load YNAB categories: {exc}")
         st.stop()
     if not categorias:
-        st.error("El presupuesto no tiene categorías activas disponibles.")
+        st.error("The budget has no active categories available.")
         st.stop()
 
     category_names = [category["nombre"] for category in categorias]
@@ -731,7 +731,7 @@ if invoice and invoice.get("items"):
         # Conservar el nombre original para la memoria de categorías, pero
         # normalizar el texto visible y el memo que se enviará a YNAB.
         product_original = str(
-            item.get("producto") or "Producto sin descripción"
+            item.get("producto") or "Product without a description"
         ).strip()
         product = product_original.upper()
         price = float(item.get("precio") or 0)
@@ -739,7 +739,7 @@ if invoice and invoice.get("items"):
             memory = productos.find_one({"producto": product_original})
         except Exception:
             memory = None
-            st.warning("No se pudo consultar la memoria de categorías en MongoDB.")
+            st.warning("Could not retrieve category memory from MongoDB.")
         remembered = memory.get("categoria") if memory else None
         default_index = category_names.index(remembered) if remembered in category_names else 0
 
@@ -752,7 +752,7 @@ if invoice and invoice.get("items"):
             with row_right:
                 st.markdown(f'<div class="product-price">${price:,.0f}</div>', unsafe_allow_html=True)
             category = st.selectbox(
-                "Categoría", category_names, index=default_index,
+                "Category", category_names, index=default_index,
                 key=f"category_{index}_{product_original}", label_visibility="collapsed",
             )
         selections.append({
@@ -761,19 +761,19 @@ if invoice and invoice.get("items"):
             "memo": f"{product} ({hora})" if hora else product,
         })
 
-    st.markdown('<div class="step-label">Confirmación</div>', unsafe_allow_html=True)
+    st.markdown('<div class="step-label">Confirmation</div>', unsafe_allow_html=True)
 
     # Ajusta el verbo y el sustantivo según la cantidad real de transacciones.
     # El caso cero se expresa de forma explícita para no mostrar una promesa
     # de creación cuando todavía no hay productos seleccionados.
     cantidad_transacciones = len(selections)
     if cantidad_transacciones == 0:
-        mensaje_confirmacion = "No se crearán transacciones en"
+        mensaje_confirmacion = "No transactions will be created in"
     elif cantidad_transacciones == 1:
-        mensaje_confirmacion = "Se creará **1 transacción** en"
+        mensaje_confirmacion = "**1 transaction** will be created in"
     else:
         mensaje_confirmacion = (
-            f"Se crearán **{cantidad_transacciones} transacciones** en"
+            f"**{cantidad_transacciones} transactions** will be created in"
         )
 
     with st.container(border=True):
@@ -781,27 +781,27 @@ if invoice and invoice.get("items"):
             f'<div class="confirmation-content">'
             f'<div class="confirmation-count">{mensaje_confirmacion.replace("**", "").removesuffix(" en")}.</div>'
             f'<div class="confirmation-budget">{html.escape(str(budget_name).replace(" — ", " · ").replace(" – ", " · "))}</div>'
-            f'<div class="confirmation-account">Cuenta de destino: <strong>{html.escape(str(cuenta_por_id[selected_id]["name"]))}</strong></div>'
-            f'<div class="confirmation-help">Comprueba los productos, importes y categorías antes de enviar.</div>'
+            f'<div class="confirmation-account">Destination account: <strong>{html.escape(str(cuenta_por_id[selected_id]["name"]))}</strong></div>'
+            f'<div class="confirmation-help">Review items, amounts, and categories before submitting.</div>'
             f'</div>',
             unsafe_allow_html=True,
         )
 
     # ENVÍO: una única acción explícita del usuario crea las transacciones.
     # La memoria de categorías se actualiza después de la confirmación de YNAB.
-    if st.button("Enviar factura a YNAB", type="primary", use_container_width=True, disabled=not selections):
+    if st.button("Send invoice to YNAB", type="primary", use_container_width=True, disabled=not selections):
         if not fecha:
-            st.error("La factura no contiene una fecha válida; no se enviará.")
+            st.error("The invoice has no valid date and will not be submitted.")
             st.stop()
         if not proveedor:
-            st.error("No se pudo identificar el proveedor; no se enviará.")
+            st.error("The supplier could not be identified and the invoice will not be submitted.")
             st.stop()
         rows = [{
             "category_id":item["category_id"], "proveedor":proveedor,
             "precio":item["precio"], "fecha":fecha, "producto":item["memo"],
         } for item in selections]
         try:
-            with st.spinner("Registrando la factura en YNAB…"):
+            with st.spinner("Recording invoice in YNAB…"):
                 created = crear_transacciones(budget_id, selected_id, rows)
             memory_errors = 0
             for item in selections:
@@ -813,12 +813,12 @@ if invoice and invoice.get("items"):
                     )
                 except Exception:
                     memory_errors += 1
-            st.success(f"Factura registrada: {len(created)} transacciones creadas en YNAB.")
+            st.success(f"Invoice recorded: {len(created)} transactions created in YNAB.")
             if memory_errors:
                 st.warning(
-                    f"YNAB recibió la factura, pero no se pudieron actualizar "
-                    f"{memory_errors} recuerdos de categorías en MongoDB."
+                    f"YNAB received the invoice, but could not update "
+                    f"{memory_errors} category memories in MongoDB."
                 )
         except Exception as exc:
-            st.error(f"YNAB no confirmó el registro de la factura: {exc}")
-            st.caption("No se actualizó la memoria de categorías. Revisa YNAB antes de reintentar para evitar duplicados.")
+            st.error(f"YNAB did not confirm the invoice was recorded: {exc}")
+            st.caption("Category memory was not updated. Check YNAB before retrying to avoid duplicates.")
