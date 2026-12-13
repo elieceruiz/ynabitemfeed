@@ -182,6 +182,45 @@ st.markdown(
         color: var(--muted) !important;
     }
 
+    .invoice-date {
+        display: flex;
+        flex-direction: column;
+        gap: .35rem;
+        margin: .85rem 0 1rem;
+    }
+
+    .invoice-date span,
+    .invoice-total span {
+        color: var(--muted);
+        font-size: .78rem;
+        letter-spacing: .04em;
+    }
+
+    .invoice-date strong {
+        color: var(--ink);
+        font-size: .98rem;
+        font-weight: 600;
+    }
+
+    .invoice-total {
+        display: flex;
+        flex-direction: column;
+        gap: .45rem;
+        background: var(--surface-raised);
+        border: 1px solid var(--border);
+        border-radius: 13px;
+        padding: 1rem 1.1rem;
+        margin: .25rem 0 .8rem;
+    }
+
+    .invoice-total strong {
+        color: var(--ink);
+        font-size: 2rem;
+        font-weight: 750;
+        line-height: 1.15;
+        letter-spacing: -.04em;
+    }
+
     /* Selectbox BaseWeb: el fondo visible está en el control interno,
        no necesariamente en el contenedor exterior de Streamlit. */
     /* BaseWeb genera clases internas variables entre versiones de Streamlit.
@@ -622,10 +661,11 @@ if invoice and invoice.get("items"):
     st.markdown('<div class="step-label">03 · Revisar y clasificar</div>', unsafe_allow_html=True)
     with st.container(border=True):
         st.markdown(f"**{proveedor or 'Proveedor no identificado'}**")
-        st.caption("FECHA")
-        st.write(fecha or "No identificada")
-        st.divider()
-        st.metric("Total de la factura", f"${total:,.0f}")
+        st.markdown(
+            f'<div class="invoice-date"><span>FECHA</span><strong>{html.escape(str(fecha or "No identificada"))}</strong></div>'
+            f'<div class="invoice-total"><span>Total de la factura</span><strong>${total:,.0f}</strong></div>',
+            unsafe_allow_html=True,
+        )
         # Usa la forma gramatical correcta según la cantidad real de líneas.
         # Este contador describe las líneas extraídas, no productos agrupados.
         cantidad_productos = len(items)
