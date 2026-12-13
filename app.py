@@ -446,6 +446,7 @@ for attachment in gmail_files:
             gmail_invoices.append({
                 "label": f"{supplier} · ${total:,.0f}" if total is not None else f"{supplier} · {date}",
                 "filename": attachment.get("filename", "factura.xml"),
+                "received_time": attachment.get("received_time"),
                 "items": items, "date": date, "supplier": supplier, "total": total,
             })
     except Exception:
@@ -473,6 +474,12 @@ if invoice and not invoice.get("items"):
 # Se revisan los datos de cabecera, se clasifican productos y se confirma el envío.
 if invoice and invoice.get("items"):
     items = invoice["items"]
+
+    # La hora del item corresponde exclusivamente a la recepción del correo
+    # en Gmail, no a IssueTime declarado por el emisor dentro del XML.
+    hora_recepcion = invoice.get("received_time")
+    for item in items:
+        item["hora"] = hora_recepcion
 
     # Segunda barrera de normalización: los nombres se limpian justo antes
     # de mostrarlos, consultar la memoria de categorías y preparar el memo
