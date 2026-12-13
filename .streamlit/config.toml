@@ -1,3 +1,7 @@
-# Interfaz pública: ocultar controles de desarrollador.
-[client]
-toolbarMode = "viewer"
+[theme]
+base = "dark"
+primaryColor = "#00c381"
+backgroundColor = "#121a21"
+secondaryBackgroundColor = "#1b2630"
+textColor = "#ffffff"
+font = "sans serif"
