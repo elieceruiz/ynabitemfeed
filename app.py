@@ -58,12 +58,23 @@ st.set_page_config(
 st.markdown(
     """
     <style>
-    /*
-     * 1. CONTROLES PROPIOS DE STREAMLIT
-     * Se ocultan los elementos de navegación y administración que rodean
-     * la aplicación. Esta técnica replica la solución que ya utilizábamos
-     * en Faro 80 / Slave. No se oculta el contenido funcional de la app.
-     */
+    :root {
+        color-scheme: dark;
+        --page: #121a21;
+        --surface: #1b2630;
+        --surface-raised: #202d38;
+        --border: #2c3a47;
+        --ink: #ffffff;
+        --muted: #a2abb8;
+        --accent: #00c381;
+        --accent-hover: #00a970;
+    }
+
+    html, body, [data-testid="stAppViewContainer"], .stApp {
+        background: var(--page) !important;
+        color: var(--ink) !important;
+    }
+
     [data-testid="stSidebar"],
     [data-testid="collapsedControl"],
     [data-testid="stHeader"],
@@ -75,149 +86,149 @@ st.markdown(
         display: none !important;
     }
 
-    /*
-     * 2. PALETA Y SUPERFICIE GENERAL
-     * Las variables centralizan los colores para que futuros ajustes
-     * visuales no obliguen a buscar y reemplazar valores repetidos.
-     */
-    :root {
-        --ink: #17231f;
-        --muted: #748079;
-        --line: #e7ece8;
-        --soft: #f5f8f5;
-        --green: #176b4b;
-        --green-dark: #11543b;
-    }
-
-    .stApp {
-        background: #fbfcfb;
-    }
-
-    /*
-     * 3. CONTENEDOR PRINCIPAL
-     * En escritorio conserva un ancho de lectura cómodo.
-     * El espacio superior móvil se define más abajo por separado para
-     * evitar que el título quede debajo de la barra de estado del teléfono.
-     */
     .block-container {
-        max-width: 760px;
-        padding-top: 2.1rem;
+        max-width: 900px;
+        padding-top: 2.25rem;
         padding-bottom: 4rem;
     }
 
-    h1, h2, h3, p, label {
+    h1, h2, h3, h4, p, label,
+    [data-testid="stMarkdownContainer"],
+    [data-testid="stMarkdownContainer"] p,
+    [data-testid="stMarkdownContainer"] strong,
+    [data-testid="stText"],
+    [data-testid="stWidgetLabel"] p {
         color: var(--ink);
     }
 
     h1 {
+        font-weight: 750;
         letter-spacing: -.045em;
-        font-weight: 720;
     }
 
-    h2, h3 {
+    h2, h3, h4 {
         letter-spacing: -.025em;
     }
 
-    [data-testid="stCaptionContainer"] p {
-        color: var(--muted);
-    }
-
-    /*
-     * 4. TARJETAS, MÉTRICAS Y CONTROLES
-     * Se mantienen superficies blancas, bordes suaves y radios consistentes.
-     * No se cambian los widgets ni su comportamiento; solo su presentación.
-     */
-    [data-testid="stMetric"] {
-        background: var(--soft);
-        border: 1px solid var(--line);
-        padding: 1rem 1.1rem;
-        border-radius: 16px;
-    }
-
+    [data-testid="stCaptionContainer"] p,
+    .stCaption, small,
     [data-testid="stMetricLabel"] p {
-        color: var(--muted);
+        color: var(--muted) !important;
     }
 
-    [data-testid="stMetricValue"] {
-        color: var(--ink);
-        letter-spacing: -.04em;
+    [data-testid="stVerticalBlockBorderWrapper"],
+    [data-testid="stMetric"],
+    [data-testid="stExpander"],
+    [data-testid="stAlert"] {
+        background: var(--surface) !important;
+        border: 1px solid var(--border) !important;
+        border-radius: 14px !important;
+        box-shadow: none !important;
     }
 
     [data-testid="stVerticalBlockBorderWrapper"] {
-        border-color: var(--line);
-        border-radius: 18px;
-        background: #fff;
+        padding: .25rem;
     }
 
-    [data-testid="stFileUploader"] section {
-        border: 1px dashed #b9c9bf;
-        border-radius: 16px;
-        background: #f8fbf8;
+    [data-testid="stMetric"] {
+        padding: 1rem 1.1rem;
     }
 
-    [data-testid="stFileUploader"] section small {
-        color: var(--muted);
+    [data-testid="stMetricValue"] {
+        color: var(--ink) !important;
+        font-weight: 750;
+        letter-spacing: -.045em;
+    }
+
+    [data-testid="stMetricLabel"] {
+        color: var(--muted) !important;
+    }
+
+    [data-baseweb="select"] > div,
+    [data-testid="stNumberInput"] input,
+    [data-testid="stTextInput"] input {
+        background: var(--surface-raised) !important;
+        color: var(--ink) !important;
+        border: 1px solid var(--border) !important;
+        border-radius: 10px !important;
+        min-height: 2.8rem;
+    }
+
+    [data-baseweb="select"] *,
+    [data-testid="stNumberInput"] button,
+    [data-testid="stNumberInput"] input::placeholder,
+    [data-testid="stTextInput"] input::placeholder {
+        color: var(--ink) !important;
+    }
+
+    [data-baseweb="popover"],
+    [data-baseweb="menu"],
+    [role="listbox"] {
+        background: var(--surface) !important;
+        border-color: var(--border) !important;
+    }
+
+    [role="option"] {
+        color: var(--ink) !important;
+        background: var(--surface) !important;
+    }
+
+    [role="option"]:hover,
+    [aria-selected="true"] {
+        background: var(--surface-raised) !important;
     }
 
     .stButton > button {
-        border-radius: 12px;
         min-height: 2.8rem;
-        font-weight: 600;
-        border-color: #dce5df;
+        border-radius: 10px;
+        font-weight: 650;
+        color: var(--accent) !important;
+        background: var(--surface) !important;
+        border: 1px solid var(--border) !important;
     }
 
-    /*
-     * El texto de algunos botones de Streamlit vive dentro de un <p>.
-     * Como la regla global de párrafos define el color de texto, también
-     * fijamos el blanco en los descendientes del botón primario para evitar
-     * que esa regla global lo vuelva oscuro sobre el fondo verde.
-     */
+    .stButton > button:hover {
+        color: var(--ink) !important;
+        border-color: var(--accent) !important;
+        background: var(--surface-raised) !important;
+    }
+
     .stButton > button[kind="primary"],
     .stButton > button[kind="primary"] * {
-        background-color: var(--green);
-        border-color: var(--green);
         color: #ffffff !important;
         -webkit-text-fill-color: #ffffff;
+        background: var(--accent) !important;
+        border-color: var(--accent) !important;
     }
 
     .stButton > button[kind="primary"]:hover,
     .stButton > button[kind="primary"]:hover * {
-        background-color: var(--green-dark);
-        border-color: var(--green-dark);
-        color: #ffffff !important;
-        -webkit-text-fill-color: #ffffff;
-    }
-
-    [data-baseweb="select"] > div,
-    [data-testid="stNumberInput"] input {
-        border-radius: 12px;
-        border-color: #dce5df;
-        min-height: 2.8rem;
+        background: var(--accent-hover) !important;
+        border-color: var(--accent-hover) !important;
     }
 
     [data-testid="stTabs"] [role="tab"] {
-        font-weight: 600;
-        padding-top: .8rem;
-        padding-bottom: .8rem;
+        color: var(--muted);
+        font-weight: 650;
     }
 
-    [data-testid="stAlert"] {
-        border-radius: 14px;
+    [data-testid="stTabs"] [aria-selected="true"] {
+        color: var(--accent) !important;
     }
 
-    /*
-     * 5. TIPOGRAFÍA Y ETIQUETAS DE SECCIÓN
-     * Estas clases se aplican a los pequeños rótulos y a los datos de factura.
-     */
+    [data-testid="stAlert"] p,
+    [data-testid="stAlert"] span {
+        color: var(--ink) !important;
+    }
+
     .app-eyebrow,
-    .step-label,
-    .budget-label {
-        color: var(--green);
+    .step-label {
+        color: var(--accent);
         font-size: .72rem;
         font-weight: 750;
         letter-spacing: .12em;
         text-transform: uppercase;
-        margin-bottom: .35rem;
+        margin-bottom: .4rem;
     }
 
     .app-subtitle {
@@ -228,50 +239,50 @@ st.markdown(
 
     .budget-label {
         color: var(--muted);
-        letter-spacing: .09em;
+        font-size: .72rem;
+        font-weight: 750;
+        letter-spacing: .1em;
+        text-transform: uppercase;
+        margin-bottom: .4rem;
+    }
+
+    .budget-name, .product-name {
+        color: var(--ink);
+        font-weight: 650;
+        overflow-wrap: anywhere;
     }
 
     .budget-name {
         font-size: 1.05rem;
-        font-weight: 650;
-        color: var(--ink);
-    }
-
-    .product-name {
-        font-weight: 650;
-        color: var(--ink);
-        overflow-wrap: anywhere;
     }
 
     .product-price {
-        font-weight: 650;
         color: var(--ink);
+        font-weight: 700;
         text-align: right;
     }
 
     div[data-testid="stExpander"] {
-        border: 1px solid var(--line);
-        border-radius: 14px;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        background: var(--surface);
     }
 
-    /*
-     * 6. PROTECCIÓN DE LA BARRA DE ESTADO EN MÓVILES
-     *
-     * El padding superior del contenedor solo separa el contenido al cargar
-     * la página. No basta cuando el usuario desplaza el documento: el título
-     * y otros elementos pueden pasar por detrás de los indicadores de Android.
-     *
-     * Para evitarlo, se crea una franja fija, opaca y no interactiva en la
-     * parte superior del viewport. La franja permanece en su sitio durante
-     * el scroll y tapa únicamente el área reservada a la barra del sistema.
-     *
-     * La variable CSS safe-area-inset-top aprovecha el área segura cuando el
-     * navegador la expone. El mínimo de 56px sirve como respaldo para
-     * navegadores Android que devuelven 0px o no implementan esa variable.
-     *
-     * El z-index mantiene la franja por encima del contenido de la app;
-     * pointer-events:none permite que los toques sigan llegando a la página.
-     */
+    [data-testid="stFileUploader"] section {
+        border: 1px dashed var(--border);
+        border-radius: 12px;
+        background: var(--surface-raised);
+    }
+
+    [data-testid="stFileUploader"] section *,
+    [data-testid="stFileUploader"] small {
+        color: var(--muted) !important;
+    }
+
+    hr {
+        border-color: var(--border) !important;
+    }
+
     @media (max-width: 640px) {
         body::before {
             content: "";
@@ -280,22 +291,11 @@ st.markdown(
             left: 0;
             right: 0;
             height: max(56px, calc(env(safe-area-inset-top, 0px) + 32px));
-            /*
-             * Fondo verde oscuro para conservar el contraste con los
-             * indicadores blancos de Android (hora, señal y batería).
-             * No usar aquí el fondo claro de la aplicación: esta franja
-             * ocupa también el área donde el sistema dibuja esos indicadores.
-             */
-            background: #11543b;
+            background: var(--page);
             z-index: 999999;
             pointer-events: none;
         }
 
-        /*
-         * Este espacio coloca el primer rótulo por debajo de la franja fija
-         * cuando la página se abre. La franja, por separado, protege la zona
-         * durante todo el desplazamiento.
-         */
         .block-container {
             padding: 4.25rem 1rem 3rem;
         }
