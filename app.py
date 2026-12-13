@@ -530,7 +530,7 @@ st.markdown(
 
 # CABECERA: identidad y descripción breve de la herramienta.
 st.markdown('<div class="app-eyebrow">Expense tracking · Import</div>', unsafe_allow_html=True)
-st.title("Factura → YNAB")
+st.title("Invoice → YNAB")
 st.markdown(
     '<p class="app-subtitle">From invoice to budget, without entering each item manually.</p>',
     unsafe_allow_html=True,
@@ -575,7 +575,7 @@ selected_id = st.selectbox(
         f"{cuenta_por_id[account_id]['name']} · "
         f"{cuenta_por_id[account_id].get('type', 'Cuenta')}"
     ),
-    placeholder="Selecciona una cuenta de YNAB",
+    placeholder="Select a YNAB account",
     key="ynab_account_id",
     label_visibility="collapsed",
 )
@@ -779,7 +779,7 @@ if invoice and invoice.get("items"):
     with st.container(border=True):
         st.markdown(
             f'<div class="confirmation-content">'
-            f'<div class="confirmation-count">{mensaje_confirmacion.replace("**", "").removesuffix(" en")}.</div>'
+            f'<div class="confirmation-count">{mensaje_confirmacion.replace("**", "").removesuffix(" in")}.</div>'
             f'<div class="confirmation-budget">{html.escape(str(budget_name).replace(" — ", " · ").replace(" – ", " · "))}</div>'
             f'<div class="confirmation-account">Destination account: <strong>{html.escape(str(cuenta_por_id[selected_id]["name"]))}</strong></div>'
             f'<div class="confirmation-help">Review items, amounts, and categories before submitting.</div>'
