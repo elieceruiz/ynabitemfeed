@@ -120,9 +120,12 @@ st.markdown(
     [data-testid="stMetric"],
     [data-testid="stExpander"],
     [data-testid="stAlert"],
-    [data-testid="stAlert"] > div {
-        background: var(--surface) !important;
-        border: 1px solid var(--border) !important;
+    [data-testid="stAlert"] > div,
+    [data-testid="stAlert"] > div > div,
+    [data-testid="stAlert"] [role="alert"] {
+        background-color: #1b2630 !important;
+        color: #ffffff !important;
+        border: 1px solid #2c3a47 !important;
         border-radius: 14px !important;
         outline: none !important;
         box-shadow: none !important;
@@ -169,25 +172,31 @@ st.markdown(
 
     /* Selectbox BaseWeb: el fondo visible está en el control interno,
        no necesariamente en el contenedor exterior de Streamlit. */
+    /* BaseWeb genera clases internas variables entre versiones de Streamlit.
+       Se aplica el fondo a las capas del control, no solo al wrapper externo. */
     [data-baseweb="select"] > div,
     [data-baseweb="select"] > div > div,
     [data-baseweb="select"] [role="combobox"],
     [data-baseweb="select"] [aria-expanded],
+    [data-baseweb="select"] div,
     [data-testid="stNumberInput"] input,
     [data-testid="stTextInput"] input {
-        background: var(--surface-raised) !important;
-        color: var(--ink) !important;
-        border: 1px solid var(--border) !important;
+        background-color: #202d38 !important;
+        color: #ffffff !important;
+        border-color: #2c3a47 !important;
         border-radius: 10px !important;
         min-height: 2.8rem;
         box-shadow: none !important;
     }
 
-    [data-baseweb="select"] *,
+    [data-baseweb="select"] span,
+    [data-baseweb="select"] input,
+    [data-baseweb="select"] svg,
     [data-testid="stNumberInput"] button,
     [data-testid="stNumberInput"] input::placeholder,
     [data-testid="stTextInput"] input::placeholder {
-        color: var(--ink) !important;
+        color: #ffffff !important;
+        fill: #a2abb8 !important;
     }
 
     [data-baseweb="select"] svg {
