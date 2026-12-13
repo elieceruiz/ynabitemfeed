@@ -531,10 +531,15 @@ if invoice and invoice.get("items"):
     category_ids = {category["nombre"]:category["id"] for category in categorias}
     selections = []
     for index, item in enumerate(items):
-        product = str(item.get("producto") or "Producto sin descripción").strip()
+        # Conservar el nombre original para la memoria de categorías, pero
+        # normalizar el texto visible y el memo que se enviará a YNAB.
+        product_original = str(
+            item.get("producto") or "Producto sin descripción"
+        ).strip()
+        product = product_original.upper()
         price = float(item.get("precio") or 0)
         try:
-            memory = productos.find_one({"producto":product})
+            memory = productos.find_one({"producto": product_original})
         except Exception:
             memory = None
             st.warning("No se pudo consultar la memoria de categorías en MongoDB.")
@@ -551,12 +556,12 @@ if invoice and invoice.get("items"):
                 st.markdown(f'<div class="product-price">${price:,.0f}</div>', unsafe_allow_html=True)
             category = st.selectbox(
                 "Categoría", category_names, index=default_index,
-                key=f"category_{index}_{product}", label_visibility="collapsed",
+                key=f"category_{index}_{product_original}", label_visibility="collapsed",
             )
         selections.append({
-            "producto":product, "precio":price, "categoria":category,
-            "category_id":category_ids[category],
-            "memo":f"{product} ({item['hora']})" if item.get("hora") else product,
+            "producto": product_original, "precio": price, "categoria": category,
+            "category_id": category_ids[category],
+            "memo": f"{product} ({hora})" if hora else product,
         })
 
     st.markdown('<div class="step-label">Confirmación</div>', unsafe_allow_html=True)
