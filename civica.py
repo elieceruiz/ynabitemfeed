@@ -33,18 +33,18 @@ class _HTMLTextExtractor(HTMLParser):
 
     def handle_starttag(self, tag, attrs):
         if tag.casefold() in self.BLOCK_TAGS:
-            self.parts.append("\\n")
+            self.parts.append("\n")
 
     def handle_endtag(self, tag):
         if tag.casefold() in self.BLOCK_TAGS:
-            self.parts.append("\\n")
+            self.parts.append("\n")
 
     def handle_data(self, data):
         if data and data.strip():
             self.parts.append(data.strip())
 
     def get_text(self):
-        return re.sub(r"\\n[ \\t]*\\n+", "\\n", "".join(self.parts)).strip()
+        return re.sub(r"\n[ \t]*\n+", "\n", "".join(self.parts)).strip()
 
 
 def _plain_text(payload):
@@ -64,7 +64,7 @@ def _plain_text(payload):
 
     walk(payload or {})
     if plain_chunks:
-        return "\\n".join(plain_chunks)
+        return "\n".join(plain_chunks)
     if html_chunks:
         extractor = _HTMLTextExtractor()
         for html in html_chunks:
