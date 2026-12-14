@@ -3,7 +3,6 @@ import base64
 import re
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
-from email.utils import parsedate_to_datetime
 from zoneinfo import ZoneInfo
 
 from ynab_api import _a_milliunits, _get, _post
