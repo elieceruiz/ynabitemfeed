@@ -787,6 +787,11 @@ if invoice and invoice.get("items"):
             unsafe_allow_html=True,
         )
 
+    # En facturas de una sola línea, anticipa el recordatorio para que el usuario
+    # tenga preparada la captura antes de crear la transacción en YNAB.
+    if len(selections) == 1:
+        st.info("Before sending: have the invoice screenshot ready. Once the transaction is created in YNAB, upload the screenshot to it.")
+
     # ENVÍO: una única acción explícita del usuario crea las transacciones.
     # La memoria de categorías se actualiza después de la confirmación de YNAB.
     if st.button("Send invoice to YNAB", type="primary", use_container_width=True, disabled=not selections):
@@ -825,7 +830,6 @@ if invoice and invoice.get("items"):
                     '</div>',
                     unsafe_allow_html=True,
                 )
-                st.info("Reminder: upload the invoice screenshot to this transaction in YNAB.")
                 transaction_id = created[0].get("id") if created else None
                 if transaction_id:
                     st.caption("YNAB transaction ID")
