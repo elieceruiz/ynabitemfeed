@@ -32,6 +32,29 @@ def gmail_message(received_at, amount="2.019", message_id="msg-1"):
 
 
 class CivicaEmailTests(unittest.TestCase):
+    def test_parses_real_nequi_html_only_confirmation(self):
+        received = datetime(2026, 12, 14, 15, 23, tzinfo=ZoneInfo("America/Bogota"))
+        html = """
+        <html><body>
+          <table><tr><td>Recarga en Cívica - Metro de Medellín</td></tr>
+          <tr><td>Hiciste una recarga a tu Cívica por $2.019</td></tr>
+          <tr><td>Estado: Exitoso</td></tr>
+          <tr><td>Valor: $2.019</td></tr></table>
+        </body></html>
+        """
+        encoded = base64.urlsafe_b64encode(html.encode()).decode().rstrip("=")
+        message = gmail_message(received)
+        message["payload"] = {
+            "headers": message["payload"]["headers"],
+            "mimeType": "text/html",
+            "body": {"data": encoded},
+        }
+        parsed = civica.parsear_correo_civica(message)
+        self.assertIsNotNone(parsed)
+        self.assertEqual(parsed["amount"], 2019)
+        self.assertEqual(parsed["received_time"], "15:23")
+        self.assertEqual(parsed["memo"], "NEQUI A CÍVICA (15:23)")
+
     def test_ignores_messages_before_cutoff(self):
         received = datetime(2026, 12, 14, 14, 59, 59, tzinfo=ZoneInfo("America/Bogota"))
         self.assertIsNone(civica.parsear_correo_civica(gmail_message(received)))
