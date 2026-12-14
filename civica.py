@@ -59,7 +59,7 @@ def _parse_cop(value):
 def parsear_correo_civica(message):
     """Devuelve una recarga validada o None; la hora/fecha salen de internalDate."""
     internal_date = message.get("internalDate")
-    if not internal_date or int(internal_date) <= CORTE_EPOCH_MS:
+    if not internal_date or int(internal_date) < CORTE_EPOCH_MS:
         return None
 
     payload = message.get("payload", {}) or {}
