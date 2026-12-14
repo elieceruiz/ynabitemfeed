@@ -790,7 +790,7 @@ if invoice and invoice.get("items"):
     # En facturas de una sola línea, anticipa el recordatorio para que el usuario
     # tenga preparada la captura antes de crear la transacción en YNAB.
     if len(selections) == 1:
-        st.info("Before sending: have the invoice screenshot ready. Once the transaction is created in YNAB, upload the screenshot to it.")
+        st.info("Before sending: this single-product transaction will be created with a green flag in YNAB. Have the invoice screenshot ready; once the transaction is created, upload the screenshot to it.")
 
     # ENVÍO: una única acción explícita del usuario crea las transacciones.
     # La memoria de categorías se actualiza después de la confirmación de YNAB.
