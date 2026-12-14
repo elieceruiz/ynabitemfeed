@@ -1,6 +1,7 @@
 """Importación aislada de recargas Nequi → Cívica desde Gmail."""
 import base64
 import re
+from html.parser import HTMLParser
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from zoneinfo import ZoneInfo
@@ -20,20 +21,55 @@ def _decode_body(data):
     return base64.urlsafe_b64decode(data.encode("ascii")).decode("utf-8", errors="replace")
 
 
+class _HTMLTextExtractor(HTMLParser):
+    BLOCK_TAGS = {
+        "address", "article", "br", "div", "footer", "h1", "h2", "h3",
+        "header", "li", "p", "section", "table", "tr",
+    }
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag.casefold() in self.BLOCK_TAGS:
+            self.parts.append("\\n")
+
+    def handle_endtag(self, tag):
+        if tag.casefold() in self.BLOCK_TAGS:
+            self.parts.append("\\n")
+
+    def handle_data(self, data):
+        if data and data.strip():
+            self.parts.append(data.strip())
+
+    def get_text(self):
+        return re.sub(r"\\n[ \\t]*\\n+", "\\n", "".join(self.parts)).strip()
+
+
 def _plain_text(payload):
-    chunks = []
+    plain_chunks = []
+    html_chunks = []
 
     def walk(part):
-        mime = part.get("mimeType", "")
+        mime = part.get("mimeType", "").casefold()
         body = part.get("body", {}) or {}
-        if mime == "text/plain" and body.get("data"):
-            chunks.append(_decode_body(body["data"]))
+        data = body.get("data")
+        if data and mime == "text/plain":
+            plain_chunks.append(_decode_body(data))
+        elif data and mime == "text/html":
+            html_chunks.append(_decode_body(data))
         for child in part.get("parts", []) or []:
             walk(child)
 
     walk(payload or {})
-    if chunks:
-        return "\n".join(chunks)
+    if plain_chunks:
+        return "\\n".join(plain_chunks)
+    if html_chunks:
+        extractor = _HTMLTextExtractor()
+        for html in html_chunks:
+            extractor.feed(html)
+        return extractor.get_text()
     return _decode_body((payload or {}).get("body", {}).get("data", ""))
 
 
