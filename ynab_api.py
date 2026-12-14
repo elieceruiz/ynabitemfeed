@@ -164,7 +164,7 @@ def crear_transacciones(budget_id, account_id, rows):
     for row in rows:
         if not row.get("category_id"):
             raise ValueError(f"El producto {row.get('producto', '')} no tiene categoría.")
-        payload_rows.append({
+        transaction = {
             "account_id": account_id,
             "date": row["fecha"],
             "amount": _a_milliunits(row["precio"]),
@@ -172,7 +172,12 @@ def crear_transacciones(budget_id, account_id, rows):
             "memo": row["producto"],
             "category_id": row["category_id"],
             "cleared": "cleared",
-        })
+        }
+        # flag_color es opcional: no altera el comportamiento de las facturas
+        # existentes que no solicitan un color.
+        if row.get("flag_color"):
+            transaction["flag_color"] = row["flag_color"]
+        payload_rows.append(transaction)
 
     data = _post(
         f"/budgets/{budget_id}/transactions",

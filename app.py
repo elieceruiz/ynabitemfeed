@@ -796,9 +796,12 @@ if invoice and invoice.get("items"):
         if not proveedor:
             st.error("The supplier could not be identified and the invoice will not be submitted.")
             st.stop()
+        # Una factura con una sola línea recibe el flag verde de YNAB.
+        # Las facturas con varias líneas conservan exactamente el payload anterior.
         rows = [{
             "category_id":item["category_id"], "proveedor":proveedor,
             "precio":item["precio"], "fecha":fecha, "producto":item["memo"],
+            **({"flag_color": "green"} if len(selections) == 1 else {}),
         } for item in selections]
         try:
             with st.spinner("Recording invoice in YNAB…"):
@@ -814,6 +817,21 @@ if invoice and invoice.get("items"):
                 except Exception:
                     memory_errors += 1
             st.success(f"Invoice recorded: {len(created)} transactions created in YNAB.")
+            if len(selections) == 1:
+                st.markdown(
+                    '<div style="display:flex;align-items:center;gap:.55rem;'
+                    'color:#22c55e;font-weight:700;margin:.5rem 0;">'
+                    '<span aria-hidden="true">🟢</span> Green flag added in YNAB'
+                    '</div>',
+                    unsafe_allow_html=True,
+                )
+                st.info("Reminder: upload the invoice screenshot to this transaction in YNAB.")
+                transaction_id = created[0].get("id") if created else None
+                if transaction_id:
+                    st.caption("YNAB transaction ID")
+                    st.code(transaction_id, language=None)
+                else:
+                    st.warning("YNAB confirmed the request, but did not return a transaction ID.")
             if memory_errors:
                 st.warning(
                     f"YNAB received the invoice, but could not update "
