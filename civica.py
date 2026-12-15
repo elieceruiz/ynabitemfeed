@@ -211,6 +211,7 @@ def crear_transferencia_civica(budget_id, source_id, destination_id, recarga):
             "amount": _a_milliunits(recarga["amount"]),
             "memo": recarga["memo"],
             "cleared": "cleared",
+            "approved": True,
             "flag_color": "green",
         }},
     )
