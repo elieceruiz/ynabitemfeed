@@ -115,7 +115,10 @@ def parsear_movimientos_civica(message):
         amount = _amount(cells[3])
         results.append({
             "message_id": message.get("id"),
-            "event_id": f"{message.get('id')}:{when.isoformat()}:{amount}",
+            "event_id": (
+                f"{when.date().isoformat()}:{when.strftime('%H:%M:%S')}:"
+                f"{amount}:{' '.join(cells[1].split()).casefold()}"
+            ),
             "date": when.date().isoformat(),
             "time": when.strftime("%H:%M:%S"),
             "received_at": when.isoformat(),
