@@ -181,6 +181,9 @@ def resolver_cuentas_transferencia(accounts):
 def transferencia_civica_existente(
     budget_id, source_id, destination_id, recarga, destination_transfer_payee_id=None
 ):
+    # A stale mirror can hide a transfer that already exists in YNAB. Fail closed:
+    # never offer a second transfer while the mirror is outside its freshness window.
+    _assert_ynab_mirror_fresh(budget_id)
     data = _get(
         f"/budgets/{budget_id}/accounts/{source_id}/transactions",
         params={"since_date": recarga["date"]},
