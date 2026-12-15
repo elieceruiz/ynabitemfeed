@@ -579,10 +579,10 @@ st.markdown('<div class="step-label">Nequi → Cívica · Transfers</div>', unsa
 st.markdown('<div class="step-label">Metro · Trips</div>', unsafe_allow_html=True)
 
 with st.container(border=True):
-    st.markdown("**Movimientos desde Gmail**")
+    st.markdown("**Records from Gmail**")
     st.caption(
-        "Recargas Nequi desde el 14 dic 2026 · 15:00 y viajes Cívica desde "
-        "el 14 dic 2026 · 20:00 (hora Colombia)."
+        "Nequi top-ups since Dec 14, 2026 · 3:00 PM and Cívica trips since "
+        "Dec 14, 2026 · 8:00 PM (Colombia time)."
     )
 
     if "civica_search_started" not in st.session_state:
@@ -621,9 +621,9 @@ with st.container(border=True):
                 st.session_state["civica_future"] = None
                 st.rerun()
             elif not future.cancelled():
-                st.caption("Consultando Gmail en segundo plano…")
+                st.caption("Searching Gmail in the background…")
         elif st.session_state.get("civica_search_error"):
-            st.error(f"No se pudieron consultar los correos: {st.session_state['civica_search_error']}")
+            st.error(f"Could not load Gmail records: {st.session_state['civica_search_error']}")
 
     # Monta el fragmento solo mientras la consulta está activa. Una vez termina,
     # desaparece por completo y no deja un bloque vacío en la interfaz.
@@ -653,7 +653,7 @@ with st.container(border=True):
                 for item in recargas
             ]
             selected_recarga = st.selectbox(
-                "Recargas encontradas",
+                "Available top-ups",
                 range(len(recargas)),
                 format_func=lambda index: recarga_labels[index],
                 key="civica_recarga_choice",
@@ -666,16 +666,16 @@ with st.container(border=True):
                 send_key = f"civica_sent_{recarga['message_id']}"
                 sent = st.session_state.get(send_key)
                 if sent:
-                    st.success("Transferencia enviada a YNAB y reflejada en Atlas.")
+                    st.success("Transfer sent to YNAB and mirrored to Atlas.")
                     st.caption(f"YNAB transaction ID: {sent}")
                 elif st.button(
-                    "Enviar transferencia a YNAB",
+                    "Send transfer to YNAB",
                     type="primary",
                     use_container_width=True,
                     key=f"civica_submit_{recarga['message_id']}",
                 ):
                     try:
-                        with st.spinner("Enviando transferencia…"):
+                        with st.spinner("Sending transfer…"):
                             transaction = crear_transferencia_civica(
                                 budget_id,
                                 cuenta_nequi["id"],
@@ -684,50 +684,50 @@ with st.container(border=True):
                                 recarga,
                             )
                         if not transaction or not transaction.get("id"):
-                            raise RuntimeError("YNAB no devolvió una transacción confirmada.")
+                            raise RuntimeError("YNAB did not return a confirmed transaction.")
                         st.session_state[send_key] = transaction["id"]
                         st.success("Transferencia enviada a YNAB y reflejada en Atlas.")
                         st.caption(f"YNAB transaction ID: {transaction['id']}")
                     except Exception as exc:
-                        st.error(f"No se pudo enviar la transferencia: {exc}")
+                        st.error(f"Could not send transfer: {exc}")
             except Exception as exc:
-                st.error(f"No se pudieron resolver las cuentas Nequi/Cívica: {exc}")
+                st.error(f"Could not resolve the Nequi/Cívica accounts: {exc}")
         else:
-            st.info("No hay recargas elegibles después de la hora de corte.")
+            st.info("No eligible top-ups were found after the cutoff.")
 
         st.divider()
-        st.markdown("**Viajes Metro**")
+        st.markdown("**Metro trips**")
         if viajes_metro:
             trip_labels = [
                 f"{item['date']} · {item['time']} · ${item['amount']:,.0f} COP · {item['local']}"
                 for item in viajes_metro
             ]
             selected_trip = st.selectbox(
-                "Viajes encontrados",
+                "Available trips",
                 range(len(viajes_metro)),
                 format_func=lambda index: trip_labels[index],
                 key="metro_trip_choice",
                 label_visibility="collapsed",
             )
             viaje = viajes_metro[selected_trip]
-            st.caption(f"Registro Cívica: {viaje['local']} · {viaje['time']}")
+            st.caption(f"Cívica record: {viaje['local']} · {viaje['time']}")
             col_origen, col_destino = st.columns(2)
             with col_origen:
                 origen = st.selectbox(
-                    "Origen",
+                    "Origin",
                     options=ESTACIONES,
                     index=None,
                     format_func=lambda station: station.upper(),
-                    placeholder="Estación de origen",
+                    placeholder="Select origin station",
                     key=f"metro_origin_{viaje['event_id']}",
                 )
             with col_destino:
                 destino = st.selectbox(
-                    "Destino",
+                    "Destination",
                     options=ESTACIONES,
                     index=None,
                     format_func=lambda station: station.upper(),
-                    placeholder="Estación de destino",
+                    placeholder="Select destination station",
                     key=f"metro_destination_{viaje['event_id']}",
                 )
 
@@ -750,19 +750,19 @@ with st.container(border=True):
                 send_key = f"metro_sent_{viaje['event_id']}"
                 sent = st.session_state.get(send_key)
                 if sent:
-                    st.success(f"Viaje enviado a YNAB y reflejado en Atlas: {origen.upper()} → {destino.upper()}.")
+                    st.success(f"Trip sent to YNAB and mirrored to Atlas: {origen.upper()} → {destino.upper()}.")
                     st.caption(f"YNAB transaction ID: {sent}")
                 elif not categoria_transporte_id:
-                    st.error("No se identificó una única categoría Transporte en YNAB.")
+                    st.error("Could not identify exactly one Transportation category in YNAB.")
                 elif st.button(
-                    "Registrar viaje en YNAB",
+                    "Record trip in YNAB",
                     type="primary",
                     use_container_width=True,
                     disabled=(not origen or not destino or origen == destino),
                     key=f"metro_submit_{viaje['event_id']}",
                 ):
                     try:
-                        with st.spinner("Registrando viaje…"):
+                        with st.spinner("Recording trip…"):
                             transaction = crear_viaje_metro(
                                 budget_id,
                                 cuenta_civica_metro["id"],
@@ -775,13 +775,13 @@ with st.container(border=True):
                         st.success(f"Viaje enviado a YNAB y reflejado en Atlas: {origen.upper()} → {destino.upper()}.")
                         st.caption(f"YNAB transaction ID: {transaction['id']}")
                     except Exception as exc:
-                        st.error(f"No se pudo registrar el viaje: {exc}")
+                        st.error(f"Could not record trip: {exc}")
             except Exception as exc:
-                st.error(f"No se pudo preparar el registro del viaje: {exc}")
+                st.error(f"Could not prepare the trip: {exc}")
         else:
-            st.info("No hay viajes elegibles después de la hora de corte.")
+            st.info("No eligible trips were found after the cutoff.")
     else:
-        st.caption("La consulta de Gmail se ejecuta en segundo plano; no bloquea la interfaz.")
+        st.caption("Gmail is checked in the background, so the interface stays responsive.")
 
 
 with st.container(border=True):
