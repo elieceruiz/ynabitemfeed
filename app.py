@@ -48,9 +48,8 @@ except ImportError:
 from ynab_api import obtener_contexto_ynab, traer_categorias, crear_transacciones
 from civica import (
     buscar_recargas_civica,
-    crear_transferencia_civica,
+    conciliar_recarga_civica,
     resolver_cuentas_transferencia,
-    transferencia_civica_existente,
 )
 
 
@@ -560,68 +559,65 @@ if cuenta_inicial not in cuenta_ids:
     cuenta_inicial = cuenta_ids[0] if len(cuentas) == 1 else None
 
 # FLUJO INDEPENDIENTE — RECARGAS NEQUI → CÍVICA.
-# Se mantiene separado del lector XML y del proceso de facturas electrónicas.
+# Busca y concilia automáticamente al abrir; no exige seleccionar ni enviar cada recibo.
 st.markdown('<div class="step-label">Nequi → Cívica · Transfers</div>', unsafe_allow_html=True)
 with st.container(border=True):
-    st.markdown("**Find successful Cívica top-ups in Gmail**")
-    st.caption("Only messages received from 14 Dec 2026, 15:00 Colombia time are eligible.")
-    if st.button("Search Cívica confirmations", key="buscar_civica", use_container_width=True):
+    st.markdown("**Automatic Cívica reconciliation**")
+    st.caption("Only Nequi confirmations received from 14 Dec 2026, 15:00 Colombia time are eligible.")
+
+    actualizar_civica = st.button(
+        "Refresh Cívica confirmations", key="actualizar_civica", use_container_width=True
+    )
+    if "civica_resultados" not in st.session_state or actualizar_civica:
         try:
-            st.session_state["civica_recargas"] = buscar_recargas_civica(conectar_gmail())
+            recargas = buscar_recargas_civica(conectar_gmail())
+            cuenta_nequi, cuenta_civica = resolver_cuentas_transferencia(cuentas)
+            resultados = []
+            for recarga in recargas:
+                try:
+                    resultado = conciliar_recarga_civica(
+                        budget_id, cuenta_nequi, cuenta_civica, recarga
+                    )
+                    resultados.append({
+                        **recarga,
+                        "status": resultado["status"],
+                        "transaction_id": (resultado.get("transaction") or {}).get("id"),
+                        "error": None,
+                    })
+                except Exception as exc:
+                    resultados.append({
+                        **recarga,
+                        "status": "error",
+                        "transaction_id": None,
+                        "error": str(exc),
+                    })
+            st.session_state["civica_resultados"] = resultados
             st.session_state["civica_error"] = None
         except Exception as exc:
             st.session_state["civica_error"] = str(exc)
-            st.session_state["civica_recargas"] = []
-    if st.session_state.get("civica_error"):
-        st.error(f"Could not search Cívica emails: {st.session_state['civica_error']}")
+            st.session_state["civica_resultados"] = []
 
-    recargas_civica = st.session_state.get("civica_recargas", [])
-    if recargas_civica:
-        labels_civica = [
-            f"{item['date']} · {item['received_time']} · ${item['amount']:,.0f} COP"
-            for item in recargas_civica
-        ]
-        selected_civica_index = st.selectbox(
-            "Successful Cívica top-ups", range(len(recargas_civica)),
-            format_func=lambda index: labels_civica[index],
-            key="civica_recarga_choice",
-        )
-        recarga_civica = recargas_civica[selected_civica_index]
-        st.markdown(f"**Memo:** {recarga_civica['memo']}")
-        st.caption(f"Received: {recarga_civica['received_at']} · Gmail message: {recarga_civica['message_id']}")
-        try:
-            cuenta_nequi, cuenta_civica = resolver_cuentas_transferencia(cuentas)
-            st.write(f"**Transfer:** {cuenta_nequi['name']} → {cuenta_civica['name']}")
-            st.write(f"**Amount:** ${recarga_civica['amount']:,.0f} COP")
-            st.write("**YNAB status:** Cleared on both sides · Green flag · Repeat: Never")
-            existente = transferencia_civica_existente(
-                budget_id, cuenta_nequi["id"], cuenta_civica["id"], recarga_civica
+    if st.session_state.get("civica_error"):
+        st.error(f"Cívica reconciliation could not run: {st.session_state['civica_error']}")
+
+    resultados_civica = st.session_state.get("civica_resultados", [])
+    if resultados_civica:
+        for item in resultados_civica:
+            st.markdown(
+                f"**{item['date']} · {item['received_time']} · ${item['amount']:,.0f} COP**"
             )
-            if existente:
-                st.success("This transfer already exists in YNAB. No duplicate will be created.")
-                st.caption(f"YNAB transaction ID: {existente.get('id', 'not returned')}")
-            elif st.button(
-                "Send Nequi → Cívica transfer to YNAB",
-                type="primary", use_container_width=True, key="enviar_civica",
-            ):
-                # Recheck immediately before the write to prevent a duplicate on rerun.
-                existente = transferencia_civica_existente(
-                    budget_id, cuenta_nequi["id"], cuenta_civica["id"], recarga_civica
-                )
-                if existente:
-                    st.success("The transfer was already recorded. No duplicate was created.")
-                else:
-                    created_transfer = crear_transferencia_civica(
-                        budget_id, cuenta_nequi["id"], cuenta_civica["id"], recarga_civica
-                    )
-                    if created_transfer:
-                        st.success("Nequi → Cívica transfer recorded in YNAB.")
-                        st.caption(f"YNAB transaction ID: {created_transfer.get('id', 'not returned')}")
-                    else:
-                        st.warning("YNAB did not return the created transaction. Check YNAB before retrying.")
-        except Exception as exc:
-            st.error(f"Cívica transfer is not ready: {exc}")
-    elif "civica_recargas" in st.session_state and not st.session_state.get("civica_error"):
+            st.caption(f"Memo: {item['memo']}")
+            if item["status"] == "converted_bank_import":
+                st.success("Existing Nequi bank debit converted to a linked, approved Cívica transfer.")
+            elif item["status"] == "created_transfer":
+                st.success("Linked Nequi → Cívica transfer created and approved.")
+            elif item["status"] == "already_linked":
+                st.info("This Cívica receipt is already linked in YNAB. No duplicate created.")
+            else:
+                st.error(f"Not changed: {item['error']}")
+            if item.get("transaction_id"):
+                st.caption(f"YNAB transaction ID: {item['transaction_id']}")
+    elif "civica_resultados" in st.session_state and not st.session_state.get("civica_error"):
         st.info("No eligible successful Cívica top-up emails were found after the cutoff.")
 
 with st.container(border=True):
