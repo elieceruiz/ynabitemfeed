@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import ynab_api
 
@@ -53,7 +53,7 @@ class AtlasMirrorReadTests(unittest.TestCase):
 
 class AtlasWriteThroughTests(unittest.TestCase):
     def test_confirmed_post_is_written_to_atlas_like_invoice_flow(self):
-        response = unittest.mock.Mock()
+        response = Mock()
         response.raise_for_status.return_value = None
         response.json.return_value = {"data": {"transaction": {"id": "tx-1"}}}
         with patch.object(ynab_api.requests, "post", return_value=response), \\
