@@ -47,6 +47,7 @@ except ImportError:
 
 
 from ynab_api import obtener_contexto_ynab, traer_categorias, crear_transacciones
+from ynab_mirror import assert_mirror_fresh
 from civica import (
     buscar_recargas_civica,
     conciliar_recarga_civica,
@@ -631,6 +632,14 @@ with st.container(border=True):
     st.markdown("**Trips pending classification**")
     st.caption("From December 14, 2026, 8:00 PM · Only Cívica travel-payment records.")
     try:
+        try:
+            assert_mirror_fresh(budget_id)
+            atlas_mirror_ready = True
+        except Exception as mirror_exc:
+            atlas_mirror_ready = False
+            st.warning(
+                f"Atlas mirror is temporarily read-only: {mirror_exc}"
+            )
         viajes_metro = buscar_viajes_metro(conectar_gmail())
         _, cuenta_civica_metro = resolver_cuentas_transferencia(cuentas)
         categorias_metro = traer_categorias(budget_id)
@@ -699,7 +708,7 @@ with st.container(border=True):
                     "Record trip in YNAB",
                     type="primary",
                     use_container_width=True,
-                    disabled=not origen or not destino or origen == destino,
+                    disabled=(not atlas_mirror_ready or not origen or not destino or origen == destino),
                     key=f"metro_submit_{key}",
                 ):
                     try:
