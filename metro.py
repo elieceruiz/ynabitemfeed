@@ -165,7 +165,7 @@ def crear_viaje_metro(budget_id, account_id, category_id, trip, origin, destinat
         raise ValueError("Selecciona estaciones válidas del Metro o Tranvía.")
     if origin == destination:
         raise ValueError("El origen y el destino deben ser diferentes.")
-    memo = f"{origin} A {destination} ({trip['time']})"
+    memo = f"{origin.upper()} A {destination.upper()} ({trip['time']})"
     created = _post(
         f"/budgets/{budget_id}/transactions",
         {"transaction": {
