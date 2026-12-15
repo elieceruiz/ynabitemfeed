@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import ynab_api
 
@@ -49,6 +49,25 @@ class AtlasMirrorReadTests(unittest.TestCase):
         self.assertEqual(result, {"transactions": []})
         self.assertEqual(checked, ["budget-1"])
         get.assert_not_called()
+
+
+class AtlasWriteThroughTests(unittest.TestCase):
+    def test_confirmed_post_is_written_to_atlas_like_invoice_flow(self):
+        response = Mock()
+        response.raise_for_status.return_value = None
+        response.json.return_value = {"data": {"transaction": {"id": "tx-1"}}}
+        with patch.object(ynab_api.requests, "post", return_value=response):
+            with patch.object(ynab_api, "ynab_headers", return_value={"Authorization": "Bearer test"}):
+                with patch.object(ynab_api, "_clear_ynab_read_cache"):
+                    with patch.object(ynab_api, "_write_through_transactions") as write_through:
+                        result = ynab_api._post(
+                            "/budgets/budget-1/transactions",
+                            {"transaction": {"account_id": "civica"}},
+                        )
+        self.assertEqual(result["transaction"]["id"], "tx-1")
+        write_through.assert_called_once_with(
+            "/budgets/budget-1/transactions", {"transaction": {"id": "tx-1"}}
+        )
 
 
 class AccountResolutionTests(unittest.TestCase):
