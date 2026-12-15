@@ -35,6 +35,15 @@ def _post(path, payload):
     return response.json()["data"]
 
 
+def _put(path, payload):
+    """Actualiza un recurso existente de YNAB."""
+    response = requests.put(
+        f"{BASE_URL}{path}", headers=ynab_headers(), json=payload, timeout=30
+    )
+    response.raise_for_status()
+    return response.json()["data"]
+
+
 def obtener_presupuestos():
     return _get("/budgets").get("budgets", [])
 
