@@ -7,6 +7,7 @@ exige selección explícita.
 """
 from decimal import Decimal, InvalidOperation
 import hashlib
+import re
 import time
 
 import requests
@@ -47,12 +48,12 @@ def _get(path, params=None, force_refresh=False):
 
     if mirrored is not None:
         if force_refresh:
-            budget_match = __import__("re").match(r"/budgets/([^/]+)", path)
+            budget_match = re.match(r"/budgets/([^/]+)", path)
             if budget_match:
                 assert_mirror_fresh(budget_match.group(1))
         return mirrored
 
-    """Fallback con caché para endpoints que aún no están en el espejo."""
+    # Fallback con caché para endpoints que aún no están en el espejo.
     now = time.time()
     cooldown_until = st.session_state.get("_ynab_429_cooldown_until", 0)
     if now < cooldown_until:
