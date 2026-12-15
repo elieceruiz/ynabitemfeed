@@ -246,7 +246,7 @@ class CivicaTransferTests(unittest.TestCase):
             {"transactions": [orphan]}, {"transactions": []},
             {"transactions": []}, {"transactions": []},
             {"transactions": []}, {"transactions": []},
-        ]), patch.object(civica, "_delete") as delete, \\
+        ]), patch.object(civica, "_delete") as delete, \
              patch.object(civica, "_post", return_value={"transaction": created}) as post:
             result = civica.conciliar_recarga_civica(
                 "budget", {"id": "nequi-id"},
