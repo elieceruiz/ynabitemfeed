@@ -157,15 +157,15 @@ def _transacciones_civica_cacheadas(budget_id, account_id, since_date, token_fin
 
 def viajes_ynab_existentes(budget_id, account_id, trip, force_refresh=False):
     """Busca en Cívica por fecha, importe y hora; nunca crea ni modifica."""
-    token_fingerprint = hashlib.sha256(
-        str(st.secrets["YNAB_TOKEN"]).encode("utf-8")
-    ).hexdigest()
     if force_refresh:
         data = _get(
             f"/budgets/{budget_id}/accounts/{account_id}/transactions",
             params={"since_date": trip["date"]},
         )
     else:
+        token_fingerprint = hashlib.sha256(
+            str(st.secrets["YNAB_TOKEN"]).encode("utf-8")
+        ).hexdigest()
         data = _transacciones_civica_cacheadas(
             budget_id, account_id, trip["date"], token_fingerprint
         )
