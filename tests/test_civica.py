@@ -173,6 +173,36 @@ class CivicaTransferTests(unittest.TestCase):
         self.assertTrue(payload["approved"])
         self.assertEqual(payload["flag_color"], "green")
 
+    def test_recreates_transfer_when_previous_link_was_deleted(self):
+        deleted_transfer = {
+            "id": "deleted-transfer",
+            "date": self.recarga["date"],
+            "amount": -2019000,
+            "memo": self.recarga["memo"],
+            "transfer_account_id": "civica-id",
+            "deleted": True,
+        }
+        created = {
+            "id": "replacement-transfer",
+            "transfer_account_id": "civica-id",
+            "approved": True,
+            "cleared": "cleared",
+            "flag_color": "green",
+        }
+        with patch.object(civica, "_get", return_value={"transactions": [deleted_transfer]}), \
+             patch.object(civica, "_post", return_value={"transaction": created}) as post, \
+             patch.object(civica, "_put") as put:
+            result = civica.conciliar_recarga_civica(
+                "budget",
+                {"id": "nequi-id"},
+                {"id": "civica-id", "transfer_payee_id": "transfer-payee-civica"},
+                self.recarga,
+            )
+        self.assertEqual(result["status"], "created_transfer")
+        self.assertEqual(result["transaction"]["id"], "replacement-transfer")
+        post.assert_called_once()
+        put.assert_not_called()
+
     def test_does_not_modify_ambiguous_bank_debits(self):
         candidate = {
             "id": "bank-import",

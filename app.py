@@ -565,42 +565,39 @@ with st.container(border=True):
     st.markdown("**Automatic Cívica reconciliation**")
     st.caption("Only Nequi confirmations received from 14 Dec 2026, 15:00 Colombia time are eligible.")
 
-    actualizar_civica = st.button(
-        "Refresh Cívica confirmations", key="actualizar_civica", use_container_width=True
-    )
-    if "civica_resultados" not in st.session_state or actualizar_civica:
-        try:
-            recargas = buscar_recargas_civica(conectar_gmail())
-            cuenta_nequi, cuenta_civica = resolver_cuentas_transferencia(cuentas)
-            resultados = []
-            for recarga in recargas:
-                try:
-                    resultado = conciliar_recarga_civica(
-                        budget_id, cuenta_nequi, cuenta_civica, recarga
-                    )
-                    resultados.append({
-                        **recarga,
-                        "status": resultado["status"],
-                        "transaction_id": (resultado.get("transaction") or {}).get("id"),
-                        "error": None,
-                    })
-                except Exception as exc:
-                    resultados.append({
-                        **recarga,
-                        "status": "error",
-                        "transaction_id": None,
-                        "error": str(exc),
-                    })
-            st.session_state["civica_resultados"] = resultados
-            st.session_state["civica_error"] = None
-        except Exception as exc:
-            st.session_state["civica_error"] = str(exc)
-            st.session_state["civica_resultados"] = []
+    # Reconciliar contra YNAB en cada ejecución: no reutilizar resultados
+    # anteriores, porque el usuario puede borrar o editar movimientos en YNAB.
+    try:
+        recargas = buscar_recargas_civica(conectar_gmail())
+        cuenta_nequi, cuenta_civica = resolver_cuentas_transferencia(cuentas)
+        resultados = []
+        for recarga in recargas:
+            try:
+                resultado = conciliar_recarga_civica(
+                    budget_id, cuenta_nequi, cuenta_civica, recarga
+                )
+                resultados.append({
+                    **recarga,
+                    "status": resultado["status"],
+                    "transaction_id": (resultado.get("transaction") or {}).get("id"),
+                    "error": None,
+                })
+            except Exception as exc:
+                resultados.append({
+                    **recarga,
+                    "status": "error",
+                    "transaction_id": None,
+                    "error": str(exc),
+                })
+        civica_error = None
+    except Exception as exc:
+        civica_error = str(exc)
+        resultados = []
 
-    if st.session_state.get("civica_error"):
-        st.error(f"Cívica reconciliation could not run: {st.session_state['civica_error']}")
+    if civica_error:
+        st.error(f"Cívica reconciliation could not run: {civica_error}")
 
-    resultados_civica = st.session_state.get("civica_resultados", [])
+    resultados_civica = resultados
     if resultados_civica:
         for item in resultados_civica:
             st.markdown(
@@ -617,7 +614,7 @@ with st.container(border=True):
                 st.error(f"Not changed: {item['error']}")
             if item.get("transaction_id"):
                 st.caption(f"YNAB transaction ID: {item['transaction_id']}")
-    elif "civica_resultados" in st.session_state and not st.session_state.get("civica_error"):
+    elif not civica_error:
         st.info("No eligible successful Cívica top-up emails were found after the cutoff.")
 
 with st.container(border=True):
