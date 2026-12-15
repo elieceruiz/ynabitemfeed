@@ -630,7 +630,7 @@ with st.container(border=True):
     if st.session_state.get("civica_future") is not None:
         _mostrar_estado_civica()
     elif st.session_state.get("civica_search_error"):
-        st.error(f"No se pudieron consultar los correos: {st.session_state['civica_search_error']}")
+        st.error(f"Could not load Gmail records: {st.session_state['civica_search_error']}")
 
     movimientos = st.session_state.get("civica_movimientos")
     if movimientos is not None:
@@ -686,7 +686,7 @@ with st.container(border=True):
                         if not transaction or not transaction.get("id"):
                             raise RuntimeError("YNAB did not return a confirmed transaction.")
                         st.session_state[send_key] = transaction["id"]
-                        st.success("Transferencia enviada a YNAB y reflejada en Atlas.")
+                        st.success("Transfer sent to YNAB and mirrored to Atlas.")
                         st.caption(f"YNAB transaction ID: {transaction['id']}")
                     except Exception as exc:
                         st.error(f"Could not send transfer: {exc}")
@@ -772,7 +772,7 @@ with st.container(border=True):
                                 destino,
                             )
                         st.session_state[send_key] = transaction["id"]
-                        st.success(f"Viaje enviado a YNAB y reflejado en Atlas: {origen.upper()} → {destino.upper()}.")
+                        st.success(f"Trip sent to YNAB and mirrored to Atlas: {origen.upper()} → {destino.upper()}.")
                         st.caption(f"YNAB transaction ID: {transaction['id']}")
                     except Exception as exc:
                         st.error(f"Could not record trip: {exc}")
