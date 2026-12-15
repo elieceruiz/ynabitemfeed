@@ -282,6 +282,40 @@ class CivicaTransferTests(unittest.TestCase):
                 )
         put.assert_not_called()
 
+    def test_existing_transfer_is_detected_by_destination_transfer_payee(self):
+        existing = {
+            "id": "existing-payee-transfer",
+            "payee_id": "transfer-payee-civica",
+            "date": self.recarga["date"],
+            "amount": -2019000,
+            "memo": self.recarga["memo"],
+            "deleted": False,
+        }
+        with patch.object(civica, "_get", return_value={"transactions": [existing]}):
+            found = civica.transferencia_civica_existente(
+                "budget",
+                "nequi-id",
+                "civica-id",
+                self.recarga,
+                "transfer-payee-civica",
+            )
+        self.assertEqual(found["id"], "existing-payee-transfer")
+
+    def test_deleted_transfer_is_not_treated_as_existing(self):
+        deleted = {
+            "id": "deleted-transfer",
+            "transfer_account_id": "civica-id",
+            "date": self.recarga["date"],
+            "amount": -2019000,
+            "memo": self.recarga["memo"],
+            "deleted": True,
+        }
+        with patch.object(civica, "_get", return_value={"transactions": [deleted]}):
+            found = civica.transferencia_civica_existente(
+                "budget", "nequi-id", "civica-id", self.recarga
+            )
+        self.assertIsNone(found)
+
     def test_duplicate_match_prevents_second_creation(self):
         with patch.object(civica, "_get", return_value={
             "transactions": [{
