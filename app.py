@@ -70,6 +70,15 @@ def _consultar_gmail_en_segundo_plano(dias):
     return obtener_adjuntos(service, int(dias))
 
 
+def _consultar_movimientos_civica_en_segundo_plano():
+    """Consulta recargas y viajes en un único worker, sin bloquear el render."""
+    service = conectar_gmail()
+    return {
+        "recargas": buscar_recargas_civica(service),
+        "viajes": buscar_viajes_metro(service),
+    }
+
+
 # Configuración global de Streamlit: se mantiene centrada y sin barra lateral.
 st.set_page_config(
     page_title="Invoice → YNAB",
@@ -564,134 +573,205 @@ cuenta_inicial = contexto["account"]["id"] if contexto["account"] else None
 if cuenta_inicial not in cuenta_ids:
     cuenta_inicial = cuenta_ids[0] if len(cuentas) == 1 else None
 
-# FLUJO INDEPENDIENTE — RECARGAS NEQUI → CÍVICA DESDE GMAIL.
-# Gmail solo alimenta la pantalla. El envío a YNAB ocurre únicamente al pulsar el botón.
+# FLUJOS CÍVICA / METRO — CONSULTA ASÍNCRONA Y SELECCIÓN COMPACTA.
+# El patrón replica el selector de facturas: una lista desplegable y un solo detalle activo.
 st.markdown('<div class="step-label">Nequi → Cívica · Transfers</div>', unsafe_allow_html=True)
-with st.container(border=True):
-    st.markdown("**Cívica top-ups from email**")
-    st.caption("Only successful Nequi confirmations received from December 14, 2026, 3:00 PM Colombia time.")
-    try:
-        recargas = buscar_recargas_civica(conectar_gmail())
-        cuenta_nequi, cuenta_civica = resolver_cuentas_transferencia(cuentas)
-        if not recargas:
-            st.info("No eligible successful Cívica top-up emails were found after the cutoff.")
-        for recarga in recargas:
-            st.divider()
-            st.markdown(
-                f"**{recarga['date']} · {recarga['received_time']} · "
-                f"${recarga['amount']:,.0f} COP**"
-            )
-            st.caption(f"Memo: {recarga['memo']}")
-            key = f"civica_sent_{recarga['message_id']}"
-            sent = st.session_state.get(key)
-            if sent:
-                st.success("Sent to YNAB.")
-                st.caption(f"YNAB transaction ID: {sent}")
-            elif st.button(
-                "Send transfer to YNAB",
-                type="primary",
-                use_container_width=True,
-                key=f"civica_submit_{recarga['message_id']}",
-            ):
-                try:
-                    with st.spinner("Sending transfer to YNAB…"):
-                        transaction = crear_transferencia_civica(
-                            budget_id,
-                            cuenta_nequi["id"],
-                            cuenta_civica["id"],
-                            cuenta_civica.get("transfer_payee_id"),
-                            recarga,
-                        )
-                    if not transaction or not transaction.get("id"):
-                        raise RuntimeError("YNAB did not return a confirmed transaction.")
-                    st.session_state[key] = transaction["id"]
-                    st.success("Transfer sent to YNAB and mirrored to Atlas.")
-                    st.caption(f"YNAB transaction ID: {transaction['id']}")
-                except Exception as exc:
-                    st.error(f"Could not send transfer: {exc}")
-    except Exception as exc:
-        st.error(f"Could not load Cívica emails: {exc}")
-
-# FLUJO INDEPENDIENTE — VIAJES METRO DESDE LOS CORREOS DE CÍVICA.
-# Solo se pintan filas "Pago de viaje"; el envío ocurre bajo acción explícita.
 st.markdown('<div class="step-label">Metro · Trips</div>', unsafe_allow_html=True)
-with st.container(border=True):
-    st.markdown("**Trips from Cívica email**")
-    st.caption("From December 14, 2026, 8:00 PM · Only Cívica travel-payment records.")
-    try:
-        viajes_metro = buscar_viajes_metro(conectar_gmail())
-        _, cuenta_civica_metro = resolver_cuentas_transferencia(cuentas)
-        categorias_metro = traer_categorias(budget_id)
-        categorias_transporte = [
-            item for item in categorias_metro
-            if "".join(
-                caracter for caracter in unicodedata.normalize(
-                    "NFKC", item["nombre"].split(" → ")[-1]
-                )
-                if unicodedata.category(caracter)[0] in {"L", "M", "N"}
-            ).casefold() in {"transporte", "transportation"}
-        ]
-        categoria_transporte_id = (
-            categorias_transporte[0]["id"] if len(categorias_transporte) == 1 else None
-        )
 
-        if not viajes_metro:
-            st.info("No travel-payment records found after the cutoff.")
-        for viaje in viajes_metro:
-            st.divider()
-            st.markdown(
-                f"**{viaje['date']} · {viaje['time']} · ${viaje['amount']:,.0f} COP**"
+with st.container(border=True):
+    st.markdown("**Movimientos desde Gmail**")
+    st.caption(
+        "Recargas Nequi desde el 14 dic 2026 · 15:00 y viajes Cívica desde "
+        "el 14 dic 2026 · 20:00 (hora Colombia)."
+    )
+
+    if "civica_search_started" not in st.session_state:
+        st.session_state["civica_search_started"] = True
+        st.session_state["civica_future"] = _gmail_executor().submit(
+            _consultar_movimientos_civica_en_segundo_plano
+        )
+        st.session_state["civica_search_error"] = None
+        st.session_state["civica_movimientos"] = None
+
+    refresh_col, status_col = st.columns([1, 1.5], vertical_alignment="center")
+    with refresh_col:
+        refresh_civica = st.button(
+            "Refresh records",
+            use_container_width=True,
+            disabled=(
+                st.session_state.get("civica_future") is not None
+                and not st.session_state["civica_future"].done()
+            ),
+            key="refresh_civica_records",
+        )
+    if refresh_civica:
+        st.session_state["civica_future"] = _gmail_executor().submit(
+            _consultar_movimientos_civica_en_segundo_plano
+        )
+        st.session_state["civica_search_error"] = None
+
+    @st.fragment(run_every="1s")
+    def _mostrar_estado_civica():
+        future = st.session_state.get("civica_future")
+        if future is not None:
+            if future.done():
+                try:
+                    st.session_state["civica_movimientos"] = future.result()
+                    st.session_state["civica_search_error"] = None
+                except Exception as exc:
+                    st.session_state["civica_search_error"] = str(exc)
+                st.session_state["civica_future"] = None
+                st.rerun()
+            elif not future.cancelled():
+                st.caption("Consultando Gmail en segundo plano…")
+        elif st.session_state.get("civica_search_error"):
+            st.error(f"No se pudieron consultar los correos: {st.session_state['civica_search_error']}")
+
+    _mostrar_estado_civica()
+
+    movimientos = st.session_state.get("civica_movimientos")
+    if movimientos is not None:
+        recargas = movimientos.get("recargas", [])
+        viajes_metro = movimientos.get("viajes", [])
+
+        st.divider()
+        st.markdown("**Nequi → Cívica**")
+        if recargas:
+            recarga_labels = [
+                f"{item['date']} · {item['received_time']} · ${item['amount']:,.0f} COP"
+                for item in recargas
+            ]
+            selected_recarga = st.selectbox(
+                "Recargas encontradas",
+                range(len(recargas)),
+                format_func=lambda index: recarga_labels[index],
+                key="civica_recarga_choice",
+                label_visibility="collapsed",
             )
-            st.caption(f"Cívica record: {viaje['local']}")
+            recarga = recargas[selected_recarga]
+            st.caption(f"Memo: {recarga['memo']}")
+            try:
+                cuenta_nequi, cuenta_civica = resolver_cuentas_transferencia(cuentas)
+                send_key = f"civica_sent_{recarga['message_id']}"
+                sent = st.session_state.get(send_key)
+                if sent:
+                    st.success("Transferencia enviada a YNAB y reflejada en Atlas.")
+                    st.caption(f"YNAB transaction ID: {sent}")
+                elif st.button(
+                    "Enviar transferencia a YNAB",
+                    type="primary",
+                    use_container_width=True,
+                    key=f"civica_submit_{recarga['message_id']}",
+                ):
+                    try:
+                        with st.spinner("Enviando transferencia…"):
+                            transaction = crear_transferencia_civica(
+                                budget_id,
+                                cuenta_nequi["id"],
+                                cuenta_civica["id"],
+                                cuenta_civica.get("transfer_payee_id"),
+                                recarga,
+                            )
+                        if not transaction or not transaction.get("id"):
+                            raise RuntimeError("YNAB no devolvió una transacción confirmada.")
+                        st.session_state[send_key] = transaction["id"]
+                        st.success("Transferencia enviada a YNAB y reflejada en Atlas.")
+                        st.caption(f"YNAB transaction ID: {transaction['id']}")
+                    except Exception as exc:
+                        st.error(f"No se pudo enviar la transferencia: {exc}")
+            except Exception as exc:
+                st.error(f"No se pudieron resolver las cuentas Nequi/Cívica: {exc}")
+        else:
+            st.info("No hay recargas elegibles después de la hora de corte.")
+
+        st.divider()
+        st.markdown("**Viajes Metro**")
+        if viajes_metro:
+            trip_labels = [
+                f"{item['date']} · {item['time']} · ${item['amount']:,.0f} COP · {item['local']}"
+                for item in viajes_metro
+            ]
+            selected_trip = st.selectbox(
+                "Viajes encontrados",
+                range(len(viajes_metro)),
+                format_func=lambda index: trip_labels[index],
+                key="metro_trip_choice",
+                label_visibility="collapsed",
+            )
+            viaje = viajes_metro[selected_trip]
+            st.caption(f"Registro Cívica: {viaje['local']} · {viaje['time']}")
             col_origen, col_destino = st.columns(2)
-            key = viaje["event_id"]
             with col_origen:
                 origen = st.selectbox(
-                    "Origin", options=ESTACIONES, index=None,
+                    "Origen",
+                    options=ESTACIONES,
+                    index=None,
                     format_func=lambda station: station.upper(),
-                    placeholder="Select origin station",
-                    key=f"metro_origin_{key}",
+                    placeholder="Estación de origen",
+                    key=f"metro_origin_{viaje['event_id']}",
                 )
             with col_destino:
                 destino = st.selectbox(
-                    "Destination", options=ESTACIONES, index=None,
+                    "Destino",
+                    options=ESTACIONES,
+                    index=None,
                     format_func=lambda station: station.upper(),
-                    placeholder="Select destination station",
-                    key=f"metro_destination_{key}",
+                    placeholder="Estación de destino",
+                    key=f"metro_destination_{viaje['event_id']}",
                 )
-            sent_key = f"metro_sent_{key}"
-            sent = st.session_state.get(sent_key)
-            if sent:
-                st.success(f"Sent to YNAB: {origen.upper()} → {destino.upper()}.")
-                st.caption(f"YNAB transaction ID: {sent}")
-            elif not categoria_transporte_id:
-                st.error(
-                    "Could not identify exactly one Transportation category "
-                    "in YNAB. Trip submission is unavailable."
-                )
-            elif st.button(
-                "Record trip in YNAB",
-                type="primary",
-                use_container_width=True,
-                disabled=(not origen or not destino or origen == destino),
-                key=f"metro_submit_{key}",
-            ):
-                try:
-                    with st.spinner("Sending trip to YNAB…"):
-                        transaction = crear_viaje_metro(
-                            budget_id, cuenta_civica_metro["id"],
-                            categoria_transporte_id, viaje, origen, destino,
+
+            try:
+                _, cuenta_civica_metro = resolver_cuentas_transferencia(cuentas)
+                categorias_metro = traer_categorias(budget_id)
+                categorias_transporte = [
+                    item for item in categorias_metro
+                    if "".join(
+                        caracter for caracter in unicodedata.normalize(
+                            "NFKC", item["nombre"].split(" → ")[-1]
                         )
-                    st.session_state[sent_key] = transaction["id"]
-                    st.success(
-                        f"Trip sent to YNAB and mirrored to Atlas: "
-                        f"{origen.upper()} → {destino.upper()}."
-                    )
-                    st.caption(f"YNAB transaction ID: {transaction['id']}")
-                except Exception as exc:
-                    st.error(f"Could not record trip: {exc}")
-    except Exception as exc:
-        st.error(f"Could not load Metro emails: {exc}")
+                        if unicodedata.category(caracter)[0] in {"L", "M", "N"}
+                    ).casefold() in {"transporte", "transportation"}
+                ]
+                categoria_transporte_id = (
+                    categorias_transporte[0]["id"]
+                    if len(categorias_transporte) == 1 else None
+                )
+                send_key = f"metro_sent_{viaje['event_id']}"
+                sent = st.session_state.get(send_key)
+                if sent:
+                    st.success(f"Viaje enviado a YNAB y reflejado en Atlas: {origen.upper()} → {destino.upper()}.")
+                    st.caption(f"YNAB transaction ID: {sent}")
+                elif not categoria_transporte_id:
+                    st.error("No se identificó una única categoría Transporte en YNAB.")
+                elif st.button(
+                    "Registrar viaje en YNAB",
+                    type="primary",
+                    use_container_width=True,
+                    disabled=(not origen or not destino or origen == destino),
+                    key=f"metro_submit_{viaje['event_id']}",
+                ):
+                    try:
+                        with st.spinner("Registrando viaje…"):
+                            transaction = crear_viaje_metro(
+                                budget_id,
+                                cuenta_civica_metro["id"],
+                                categoria_transporte_id,
+                                viaje,
+                                origen,
+                                destino,
+                            )
+                        st.session_state[send_key] = transaction["id"]
+                        st.success(f"Viaje enviado a YNAB y reflejado en Atlas: {origen.upper()} → {destino.upper()}.")
+                        st.caption(f"YNAB transaction ID: {transaction['id']}")
+                    except Exception as exc:
+                        st.error(f"No se pudo registrar el viaje: {exc}")
+            except Exception as exc:
+                st.error(f"No se pudo preparar el registro del viaje: {exc}")
+        else:
+            st.info("No hay viajes elegibles después de la hora de corte.")
+    else:
+        st.caption("La consulta de Gmail se ejecuta en segundo plano; no bloquea la interfaz.")
+
 
 with st.container(border=True):
     budget_name_display = str(budget_name).replace(" — ", " · ").replace(" – ", " · ")
