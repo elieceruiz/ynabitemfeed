@@ -18,6 +18,20 @@ class AtlasMirrorReadTests(unittest.TestCase):
         self.assertEqual(result["accounts"][0]["id"], "civica")
         get.assert_not_called()
 
+    def test_mirror_read_error_does_not_fall_back_to_ynab(self):
+        from types import SimpleNamespace
+        def fail_read(path, params):
+            raise RuntimeError("Atlas permission denied")
+        mirror = SimpleNamespace(
+            get_mirror_response=fail_read,
+            assert_mirror_fresh=lambda plan_id: None,
+        )
+        with patch.dict("sys.modules", {"ynab_mirror": mirror}), \
+             patch.object(ynab_api.requests, "get") as get:
+            with self.assertRaisesRegex(RuntimeError, "refusing another YNAB read"):
+                ynab_api._get("/budgets/budget-1/accounts")
+        get.assert_not_called()
+
     def test_forced_mirror_read_requires_fresh_sync(self):
         from types import SimpleNamespace
         checked = []
