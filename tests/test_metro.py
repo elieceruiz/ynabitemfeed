@@ -78,7 +78,7 @@ class MetroTripTests(unittest.TestCase):
         payload = post.call_args.args[1]["transaction"]
         self.assertEqual(payload["account_id"], "civica-account")
         self.assertEqual(payload["amount"], -3820000)
-        self.assertEqual(payload["memo"], "Estadio A Madera (20:19)")
+        self.assertEqual(payload["memo"], "ESTADIO A MADERA (20:19)")
         self.assertEqual(payload["flag_color"], "green")
         self.assertEqual(result["id"], "new-trip")
 
