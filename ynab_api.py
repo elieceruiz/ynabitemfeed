@@ -44,6 +44,15 @@ def _put(path, payload):
     return response.json()["data"]
 
 
+def _delete(path):
+    """Elimina una transacción huérfana de YNAB."""
+    response = requests.delete(
+        f"{BASE_URL}{path}", headers=ynab_headers(), timeout=30
+    )
+    response.raise_for_status()
+    return response.json()["data"]
+
+
 def obtener_presupuestos():
     return _get("/budgets").get("budgets", [])
 
