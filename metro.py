@@ -15,12 +15,12 @@ GMAIL_QUERY = 'from:servicioalcliente@civica.com.co subject:"Resumen de movimien
 
 # Estaciones de las líneas A y B y paradas del Tranvía. Sin cables ni Metroplús.
 ESTACIONES = tuple(sorted({
-    "Acevedo", "Aguacatala", "Alpujarra", "Ayurá", "Bello", "Caribe",
+    "Acevedo", "Aguacatala", "Alpujarra", "Ayurá", "Bello", "Caribe", "Cisneros",
     "Estadio", "Exposiciones", "Floresta", "Hospital", "Industriales",
     "Itagüí", "La Estrella", "Madera", "Niquía", "Parque Berrío",
     "Poblado", "Prado", "Sabaneta", "San Antonio", "San Javier",
     "Santa Lucía", "Suramericana", "Tricentenario", "Universidad",
-    "San José", "Pabellón del Agua", "Bicentenario", "Buenos Aires",
+    "San José", "Pabellón del Agua EPM", "Bicentenario", "Buenos Aires",
     "Miraflores", "Loyola", "Alejandro Echavarría", "Oriente",
 }, key=str.casefold))
 
