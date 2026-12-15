@@ -178,18 +178,29 @@ def resolver_cuentas_transferencia(accounts):
     return source, destination
 
 
-def transferencia_civica_existente(budget_id, source_id, destination_id, recarga):
+def transferencia_civica_existente(
+    budget_id, source_id, destination_id, recarga, destination_transfer_payee_id=None
+):
     data = _get(
         f"/budgets/{budget_id}/accounts/{source_id}/transactions",
         params={"since_date": recarga["date"]},
     )
     expected_amount = _a_milliunits(recarga["amount"])
     for transaction in data.get("transactions", []):
-        if (
+        if transaction.get("deleted", False):
+            continue
+        same_destination = (
             transaction.get("transfer_account_id") == destination_id
+            or (
+                destination_transfer_payee_id
+                and transaction.get("payee_id") == destination_transfer_payee_id
+            )
+        )
+        if (
+            same_destination
             and transaction.get("date") == recarga["date"]
             and transaction.get("amount") == expected_amount
-            and transaction.get("memo") == recarga["memo"]
+            and (transaction.get("memo") or "").strip() == recarga["memo"].strip()
         ):
             return transaction
     return None

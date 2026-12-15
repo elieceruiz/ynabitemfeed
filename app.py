@@ -668,7 +668,11 @@ with st.container(border=True):
                 send_key = f"civica_sent_{recarga['message_id']}"
                 sent = st.session_state.get(send_key)
                 existing_transfer = transferencia_civica_existente(
-                    budget_id, cuenta_nequi["id"], cuenta_civica["id"], recarga
+                    budget_id,
+                    cuenta_nequi["id"],
+                    cuenta_civica["id"],
+                    recarga,
+                    cuenta_civica.get("transfer_payee_id"),
                 )
                 if existing_transfer:
                     sent = existing_transfer["id"]
