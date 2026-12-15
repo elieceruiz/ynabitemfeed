@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from zoneinfo import ZoneInfo
 
-from ynab_api import _a_milliunits, _get, _post
+from ynab_api import _a_milliunits, _get, _post, _put
 
 BOGOTA = ZoneInfo("America/Bogota")
 CORTE_LOCAL = datetime(2026, 12, 14, 15, 0, 0, tzinfo=BOGOTA)
@@ -215,3 +215,92 @@ def crear_transferencia_civica(budget_id, source_id, destination_id, recarga):
         }},
     )
     return data.get("transaction")
+
+
+def conciliar_recarga_civica(budget_id, cuenta_nequi, cuenta_civica, recarga):
+    """Convierte el débito bancario importado en transferencia o crea la transferencia si aún no llegó."""
+    source_id = cuenta_nequi["id"]
+    destination_id = cuenta_civica["id"]
+    transfer_payee_id = cuenta_civica.get("transfer_payee_id")
+    if not transfer_payee_id:
+        raise RuntimeError(
+            "YNAB no devolvió transfer_payee_id para la cuenta Cívica; "
+            "no se modificó ninguna transacción."
+        )
+
+    data = _get(
+        f"/budgets/{budget_id}/accounts/{source_id}/transactions",
+        params={"since_date": recarga["date"]},
+    )
+    transactions = [
+        tx for tx in data.get("transactions", [])
+        if not tx.get("deleted", False)
+        and tx.get("date") == recarga["date"]
+        and tx.get("amount") == _a_milliunits(recarga["amount"])
+    ]
+
+    linked = [
+        tx for tx in transactions
+        if tx.get("transfer_account_id") == destination_id
+    ]
+    if len(linked) == 1:
+        return {"status": "already_linked", "transaction": linked[0]}
+    if len(linked) > 1:
+        raise RuntimeError(
+            "Hay varias transferencias Nequi → Cívica con el mismo importe y fecha. "
+            "No se modificó ninguna."
+        )
+
+    # YNAB ya importó el débito de la cuenta bancaria: convertirlo in situ.
+    # El memo exacto y la cuenta de origen evitan tocar otros gastos del mismo valor.
+    candidates = [
+        tx for tx in transactions
+        if not tx.get("transfer_account_id")
+        and (tx.get("memo") or "").strip() == recarga["memo"]
+    ]
+    if len(candidates) > 1:
+        raise RuntimeError(
+            "Hay varios débitos bancarios idénticos para esta recarga. "
+            "No se modificó ninguno."
+        )
+
+    if len(candidates) == 1:
+        existing = candidates[0]
+        updated = _put(
+            f"/budgets/{budget_id}/transactions/{existing['id']}",
+            {"transaction": {
+                "payee_id": transfer_payee_id,
+                "category_id": None,
+                "memo": recarga["memo"],
+                "cleared": "cleared",
+                "approved": True,
+                "flag_color": "green",
+            }},
+        )
+        transaction = updated.get("transaction")
+        if not transaction or transaction.get("transfer_account_id") != destination_id:
+            raise RuntimeError(
+                "YNAB recibió la actualización, pero no confirmó la transferencia vinculada. "
+                "Verifica el movimiento antes de reintentar."
+            )
+        return {"status": "converted_bank_import", "transaction": transaction}
+
+    # Si la sincronización bancaria aún no importó el débito, crear una única
+    # transferencia vinculada. Una futura importación bancaria podrá emparejarse.
+    created = _post(
+        f"/budgets/{budget_id}/transactions",
+        {"transaction": {
+            "account_id": source_id,
+            "transfer_account_id": destination_id,
+            "date": recarga["date"],
+            "amount": _a_milliunits(recarga["amount"]),
+            "memo": recarga["memo"],
+            "cleared": "cleared",
+            "approved": True,
+            "flag_color": "green",
+        }},
+    )
+    transaction = created.get("transaction")
+    if not transaction:
+        raise RuntimeError("YNAB no devolvió la transferencia creada.")
+    return {"status": "created_transfer", "transaction": transaction}
