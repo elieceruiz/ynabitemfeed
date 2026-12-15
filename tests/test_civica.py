@@ -189,8 +189,8 @@ class CivicaTransferTests(unittest.TestCase):
             "cleared": "cleared",
             "flag_color": "green",
         }
-        with patch.object(civica, "_get", return_value={"transactions": [deleted_transfer]}), \\
-             patch.object(civica, "_post", return_value={"transaction": created}) as post, \\
+        with patch.object(civica, "_get", return_value={"transactions": [deleted_transfer]}), \
+             patch.object(civica, "_post", return_value={"transaction": created}) as post, \
              patch.object(civica, "_put") as put:
             result = civica.conciliar_recarga_civica(
                 "budget",
