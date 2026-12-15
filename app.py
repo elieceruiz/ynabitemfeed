@@ -719,28 +719,53 @@ with st.container(border=True):
             )
             viaje = viajes_metro[selected_trip]
             st.caption(f"Cívica record: {viaje['local']} · {viaje['time']}")
-            col_origen, col_destino = st.columns(2)
-            with col_origen:
-                origen = st.selectbox(
-                    "Origin",
-                    options=ESTACIONES,
-                    index=None,
-                    format_func=lambda station: station.upper(),
-                    placeholder="Select origin station",
-                    key=f"metro_origin_{viaje['event_id']}",
-                )
-            with col_destino:
-                destino = st.selectbox(
-                    "Destination",
-                    options=ESTACIONES,
-                    index=None,
-                    format_func=lambda station: station.upper(),
-                    placeholder="Select destination station",
-                    key=f"metro_destination_{viaje['event_id']}",
-                )
 
             try:
                 _, cuenta_civica_metro = resolver_cuentas_transferencia(cuentas)
+                existing_trips = viajes_ynab_existentes(
+                    budget_id, cuenta_civica_metro["id"], viaje
+                )
+                existing_trip = existing_trips[0] if existing_trips else None
+                prefilled_origin = None
+                prefilled_destination = None
+                if existing_trip:
+                    import re
+                    memo_match = re.fullmatch(
+                        r"(.+?) A (.+?) \((\d{2}:\d{2}:\d{2})\)",
+                        (existing_trip.get("memo") or "").strip(),
+                        flags=re.IGNORECASE,
+                    )
+                    if memo_match:
+                        station_lookup = {station.casefold(): station for station in ESTACIONES}
+                        prefilled_origin = station_lookup.get(memo_match.group(1).strip().casefold())
+                        prefilled_destination = station_lookup.get(memo_match.group(2).strip().casefold())
+
+                origin_key = f"metro_origin_{viaje['event_id']}"
+                destination_key = f"metro_destination_{viaje['event_id']}"
+                if existing_trip and prefilled_origin and prefilled_destination:
+                    st.session_state[origin_key] = prefilled_origin
+                    st.session_state[destination_key] = prefilled_destination
+
+                col_origen, col_destino = st.columns(2)
+                with col_origen:
+                    origen = st.selectbox(
+                        "Origin",
+                        options=ESTACIONES,
+                        index=ESTACIONES.index(prefilled_origin) if prefilled_origin else None,
+                        format_func=lambda station: station.upper(),
+                        placeholder="Select origin station",
+                        key=origin_key,
+                    )
+                with col_destino:
+                    destino = st.selectbox(
+                        "Destination",
+                        options=ESTACIONES,
+                        index=ESTACIONES.index(prefilled_destination) if prefilled_destination else None,
+                        format_func=lambda station: station.upper(),
+                        placeholder="Select destination station",
+                        key=destination_key,
+                    )
+
                 categorias_metro = traer_categorias(budget_id)
                 categorias_transporte = [
                     item for item in categorias_metro
@@ -757,8 +782,11 @@ with st.container(border=True):
                 )
                 send_key = f"metro_sent_{viaje['event_id']}"
                 sent = st.session_state.get(send_key)
+                if existing_trip:
+                    sent = existing_trip["id"]
+                    st.session_state[send_key] = sent
                 if sent:
-                    st.success(f"Trip sent to YNAB and mirrored to Atlas: {origen.upper()} → {destino.upper()}.")
+                    st.success(f"Trip already exists in YNAB and Atlas: {origen.upper()} → {destino.upper()}.")
                     st.caption(f"YNAB transaction ID: {sent}")
                 elif not categoria_transporte_id:
                     st.error("Could not identify exactly one Transportation category in YNAB.")
