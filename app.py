@@ -595,7 +595,7 @@ with st.container(border=True):
         resultados = []
 
     if civica_error:
-        st.error(f"Cívica reconciliation could not run: {st.session_state['civica_error']}")
+        st.error(f"Cívica reconciliation could not run: {civica_error}")
 
     resultados_civica = resultados
     if resultados_civica:
