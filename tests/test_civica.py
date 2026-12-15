@@ -282,6 +282,18 @@ class CivicaTransferTests(unittest.TestCase):
                 )
         put.assert_not_called()
 
+    def test_stale_mirror_blocks_existing_transfer_check(self):
+        with patch.object(
+            civica, "_assert_ynab_mirror_fresh",
+            side_effect=RuntimeError("Atlas YNAB mirror is stale"),
+        ), patch.object(civica, "_get") as get:
+            with self.assertRaisesRegex(RuntimeError, "mirror is stale"):
+                civica.transferencia_civica_existente(
+                    "budget", "nequi-id", "civica-id", self.recarga,
+                    "transfer-payee-civica",
+                )
+        get.assert_not_called()
+
     def test_existing_transfer_is_detected_by_destination_transfer_payee(self):
         existing = {
             "id": "existing-payee-transfer",
