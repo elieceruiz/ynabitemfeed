@@ -81,6 +81,40 @@ def _consultar_movimientos_civica_en_segundo_plano():
     }
 
 
+MONITOR_URL = "https://ynab-monitor.eliecer-ruiz.workers.dev"
+
+
+def _render_transaction_status(message, transaction_id=None):
+    """Compact, consistent status for already-synced YNAB transactions."""
+    transaction = (
+        f'<div class="inline-status-id">YNAB transaction ID: '
+        f'<code>{html.escape(str(transaction_id))}</code></div>'
+        if transaction_id else ""
+    )
+    st.markdown(
+        f'<div class="inline-status"><span class="inline-status-mark">✓</span>'
+        f'<div><strong>{html.escape(str(message))}</strong>{transaction}</div></div>',
+        unsafe_allow_html=True,
+    )
+
+
+def _render_monitor_error(error):
+    """Explain mirror failures and point to the monitor without exposing internals."""
+    message = str(error)
+    if "Atlas YNAB mirror" in message or "mirror" in message.casefold():
+        st.markdown(
+            '<div class="inline-note inline-note-warning">'
+            '<strong>YNAB mirror unavailable or out of date.</strong> '
+            'This app relies on ynab-monitor to keep Atlas synchronized with YNAB. '
+            'Transaction checks are paused until the mirror is healthy. '
+            f'<a href="{MONITOR_URL}" target="_blank" rel="noopener noreferrer">'
+            'Open ynab-monitor ↗</a></div>',
+            unsafe_allow_html=True,
+        )
+    else:
+        st.error(f"Could not prepare the transaction: {html.escape(message)}")
+
+
 # Configuración global de Streamlit: se mantiene centrada y sin barra lateral.
 st.set_page_config(
     page_title="Invoice → YNAB",
@@ -202,6 +236,80 @@ st.markdown(
 
     [data-testid="stMetricLabel"] {
         color: var(--muted) !important;
+    }
+
+    .dependency-note {
+        display: flex;
+        align-items: flex-start;
+        gap: .65rem;
+        margin: .8rem 0 1.15rem;
+        padding: .8rem .95rem;
+        background: rgba(0, 195, 129, .07);
+        border: 1px solid rgba(0, 195, 129, .24);
+        border-left: 3px solid var(--accent);
+        border-radius: 10px;
+        color: var(--ink);
+        font-size: .9rem;
+        line-height: 1.5;
+    }
+
+    .dependency-note strong { color: var(--ink); }
+    .dependency-note a, .inline-note a {
+        color: #35d9a1 !important;
+        font-weight: 700;
+        text-decoration: underline;
+        text-underline-offset: 3px;
+        white-space: nowrap;
+    }
+
+    .inline-status, .inline-note {
+        display: flex;
+        align-items: flex-start;
+        gap: .7rem;
+        margin: .55rem 0;
+        padding: .8rem .9rem;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 11px;
+        color: var(--ink);
+        font-size: .92rem;
+        line-height: 1.5;
+    }
+
+    .inline-status-mark {
+        display: inline-flex;
+        flex: 0 0 1.35rem;
+        width: 1.35rem;
+        height: 1.35rem;
+        align-items: center;
+        justify-content: center;
+        border-radius: 50%;
+        background: rgba(0, 195, 129, .14);
+        color: #35d9a1;
+        font-weight: 800;
+    }
+
+    .inline-status-id {
+        margin-top: .3rem;
+        color: var(--muted);
+        font-size: .78rem;
+        overflow-wrap: anywhere;
+    }
+
+    .inline-status-id code {
+        color: var(--muted);
+        background: transparent;
+        overflow-wrap: anywhere;
+    }
+
+    .inline-note {
+        display: block;
+        border-left: 3px solid var(--accent);
+    }
+
+    .inline-note-warning {
+        border-left-color: #e7ad48;
+        background: rgba(231, 173, 72, .07);
     }
 
     .invoice-date {
@@ -569,6 +677,17 @@ except Exception as exc:
     st.error(f"Could not connect to YNAB: {exc}")
     st.stop()
 
+st.markdown(
+    '<div class="dependency-note">'
+    '<span aria-hidden="true">↻</span>'
+    '<div><strong>Sync dependency:</strong> This app relies on '
+    '<strong>ynab-monitor</strong> to keep its Atlas mirror synchronized with YNAB. '
+    'Transaction checks and sends are paused whenever the mirror is stale or unavailable. '
+    f'<a href="{MONITOR_URL}" target="_blank" rel="noopener noreferrer">'
+    'Open monitor ↗</a></div></div>',
+    unsafe_allow_html=True,
+)
+
 cuenta_ids = [account["id"] for account in cuentas]
 cuenta_por_id = {account["id"]: account for account in cuentas}
 cuenta_inicial = contexto["account"]["id"] if contexto["account"] else None
@@ -678,8 +797,7 @@ with st.container(border=True):
                     sent = existing_transfer["id"]
                     st.session_state[send_key] = sent
                 if sent:
-                    st.success("Transfer already exists in YNAB and Atlas.")
-                    st.caption(f"YNAB transaction ID: {sent}")
+                    _render_transaction_status("Transfer already exists in YNAB and Atlas.", sent)
                 elif st.button(
                     "Send transfer to YNAB",
                     type="primary",
@@ -698,12 +816,11 @@ with st.container(border=True):
                         if not transaction or not transaction.get("id"):
                             raise RuntimeError("YNAB did not return a confirmed transaction.")
                         st.session_state[send_key] = transaction["id"]
-                        st.success("Transfer sent to YNAB and mirrored to Atlas.")
-                        st.caption(f"YNAB transaction ID: {transaction['id']}")
+                        _render_transaction_status("Transfer sent to YNAB and mirrored to Atlas.", transaction["id"])
                     except Exception as exc:
                         st.error(f"Could not send transfer: {exc}")
             except Exception as exc:
-                st.error(f"Could not resolve the Nequi/Cívica accounts: {exc}")
+                _render_monitor_error(exc)
         else:
             st.info("No eligible top-ups were found after the cutoff.")
 
@@ -790,8 +907,10 @@ with st.container(border=True):
                     sent = existing_trip["id"]
                     st.session_state[send_key] = sent
                 if sent:
-                    st.success(f"Trip already exists in YNAB and Atlas: {origen.upper()} → {destino.upper()}.")
-                    st.caption(f"YNAB transaction ID: {sent}")
+                    _render_transaction_status(
+                        f"Trip already exists in YNAB and Atlas: {origen.upper()} → {destino.upper()}.",
+                        sent,
+                    )
                 elif not categoria_transporte_id:
                     st.error("Could not identify exactly one Transportation category in YNAB.")
                 elif st.button(
@@ -812,8 +931,10 @@ with st.container(border=True):
                                 destino,
                             )
                         st.session_state[send_key] = transaction["id"]
-                        st.success(f"Trip sent to YNAB and mirrored to Atlas: {origen.upper()} → {destino.upper()}.")
-                        st.caption(f"YNAB transaction ID: {transaction['id']}")
+                        _render_transaction_status(
+                            f"Trip sent to YNAB and mirrored to Atlas: {origen.upper()} → {destino.upper()}.",
+                            transaction["id"],
+                        )
                     except Exception as exc:
                         st.error(f"Could not record trip: {exc}")
             except Exception as exc:
@@ -1061,7 +1182,13 @@ if invoice and invoice.get("items"):
     # En facturas de una sola línea, anticipa el recordatorio para que el usuario
     # tenga preparada la captura antes de crear la transacción en YNAB.
     if len(selections) == 1:
-        st.info("Before sending: this single-product transaction will be created with a green flag in YNAB. Have the invoice screenshot ready; once the transaction is created, upload the screenshot to it.")
+        st.markdown(
+            '<div class="inline-note">'
+            '<strong>Before sending:</strong> This single-product transaction will be created '
+            'with a green flag in YNAB. Have the invoice screenshot ready; after creation, '
+            'upload it to the transaction.</div>',
+            unsafe_allow_html=True,
+        )
 
     # ENVÍO: una única acción explícita del usuario crea las transacciones.
     # La memoria de categorías se actualiza después de la confirmación de YNAB.
