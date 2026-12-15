@@ -828,7 +828,7 @@ with st.container(border=True):
         st.markdown("**Metro trips**")
         if viajes_metro:
             trip_labels = [
-                f"{item['date']} · {item['time']} · ${item['amount']:,.0f} COP · {item['local']}"
+                f"{item['date']} · {item['time']} · ${item['amount']:,.0f} COP"
                 for item in viajes_metro
             ]
             selected_trip = st.selectbox(
@@ -839,7 +839,6 @@ with st.container(border=True):
                 label_visibility="collapsed",
             )
             viaje = viajes_metro[selected_trip]
-            st.caption(f"Cívica record: {viaje['local']} · {viaje['time']}")
 
             try:
                 _, cuenta_civica_metro = resolver_cuentas_transferencia(cuentas)
