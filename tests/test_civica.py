@@ -111,7 +111,86 @@ class CivicaTransferTests(unittest.TestCase):
         self.assertEqual(payload["memo"], "NEQUI A CÍVICA (15:23)")
         self.assertEqual(payload["cleared"], "cleared")
         self.assertEqual(payload["flag_color"], "green")
+        self.assertTrue(payload["approved"])
         self.assertEqual(result["id"], "tx-1")
+
+
+    def test_converts_existing_bank_spending_to_linked_transfer(self):
+        bank_tx = {
+            "id": "bank-import-1",
+            "date": self.recarga["date"],
+            "amount": -2019000,
+            "memo": self.recarga["memo"],
+            "transfer_account_id": None,
+            "deleted": False,
+        }
+        converted = {
+            **bank_tx,
+            "transfer_account_id": "civica-id",
+            "transfer_transaction_id": "mirror-1",
+            "approved": True,
+            "cleared": "cleared",
+            "flag_color": "green",
+        }
+        with patch.object(civica, "_get", return_value={"transactions": [bank_tx]}), \
+             patch.object(civica, "_put", return_value={"transaction": converted}) as put, \
+             patch.object(civica, "_post") as post:
+            result = civica.conciliar_recarga_civica(
+                "budget",
+                {"id": "nequi-id"},
+                {"id": "civica-id", "transfer_payee_id": "transfer-payee-civica"},
+                self.recarga,
+            )
+        payload = put.call_args.args[1]["transaction"]
+        self.assertEqual(result["status"], "converted_bank_import")
+        self.assertEqual(put.call_args.args[0], "/budgets/budget/transactions/bank-import-1")
+        self.assertEqual(payload["payee_id"], "transfer-payee-civica")
+        self.assertIsNone(payload["category_id"])
+        self.assertEqual(payload["memo"], self.recarga["memo"])
+        self.assertEqual(payload["cleared"], "cleared")
+        self.assertTrue(payload["approved"])
+        self.assertEqual(payload["flag_color"], "green")
+        post.assert_not_called()
+
+    def test_creates_transfer_only_when_no_bank_debit_exists(self):
+        created = {
+            "id": "new-transfer",
+            "transfer_account_id": "civica-id",
+            "approved": True,
+            "cleared": "cleared",
+            "flag_color": "green",
+        }
+        with patch.object(civica, "_get", return_value={"transactions": []}), \
+             patch.object(civica, "_post", return_value={"transaction": created}) as post:
+            result = civica.conciliar_recarga_civica(
+                "budget",
+                {"id": "nequi-id"},
+                {"id": "civica-id", "transfer_payee_id": "transfer-payee-civica"},
+                self.recarga,
+            )
+        self.assertEqual(result["status"], "created_transfer")
+        payload = post.call_args.args[1]["transaction"]
+        self.assertTrue(payload["approved"])
+        self.assertEqual(payload["flag_color"], "green")
+
+    def test_does_not_modify_ambiguous_bank_debits(self):
+        candidate = {
+            "id": "bank-import",
+            "date": self.recarga["date"],
+            "amount": -2019000,
+            "memo": self.recarga["memo"],
+            "deleted": False,
+        }
+        with patch.object(civica, "_get", return_value={"transactions": [candidate, candidate.copy()]}), \
+             patch.object(civica, "_put") as put:
+            with self.assertRaisesRegex(RuntimeError, "varios débitos"):
+                civica.conciliar_recarga_civica(
+                    "budget",
+                    {"id": "nequi-id"},
+                    {"id": "civica-id", "transfer_payee_id": "transfer-payee-civica"},
+                    self.recarga,
+                )
+        put.assert_not_called()
 
     def test_duplicate_match_prevents_second_creation(self):
         with patch.object(civica, "_get", return_value={
