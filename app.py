@@ -51,11 +51,13 @@ from civica import (
     buscar_recargas_civica,
     crear_transferencia_civica,
     resolver_cuentas_transferencia,
+    transferencia_civica_existente,
 )
 from metro import (
     ESTACIONES,
     buscar_viajes_metro,
     crear_viaje_metro,
+    viajes_ynab_existentes,
 )
 
 
@@ -581,8 +583,8 @@ st.markdown('<div class="step-label">Metro · Trips</div>', unsafe_allow_html=Tr
 with st.container(border=True):
     st.markdown("**Records from Gmail**")
     st.caption(
-        "Nequi top-ups since Dec 14, 2026 · 3:00 PM and Cívica trips since "
-        "Dec 14, 2026 · 8:00 PM (Colombia time)."
+        "Nequi top-ups since Dec 14, 2026 · 15:00 and Cívica trips since "
+        "Dec 14, 2026 · 20:00 (Colombia time)."
     )
 
     if "civica_search_started" not in st.session_state:
@@ -665,8 +667,14 @@ with st.container(border=True):
                 cuenta_nequi, cuenta_civica = resolver_cuentas_transferencia(cuentas)
                 send_key = f"civica_sent_{recarga['message_id']}"
                 sent = st.session_state.get(send_key)
+                existing_transfer = transferencia_civica_existente(
+                    budget_id, cuenta_nequi["id"], cuenta_civica["id"], recarga
+                )
+                if existing_transfer:
+                    sent = existing_transfer["id"]
+                    st.session_state[send_key] = sent
                 if sent:
-                    st.success("Transfer sent to YNAB and mirrored to Atlas.")
+                    st.success("Transfer already exists in YNAB and Atlas.")
                     st.caption(f"YNAB transaction ID: {sent}")
                 elif st.button(
                     "Send transfer to YNAB",
