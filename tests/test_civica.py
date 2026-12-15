@@ -203,6 +203,60 @@ class CivicaTransferTests(unittest.TestCase):
         post.assert_called_once()
         put.assert_not_called()
 
+    def test_existing_transfer_requires_both_reciprocal_sides(self):
+        source = {
+            "id": "source-transfer",
+            "date": self.recarga["date"],
+            "amount": -2019000,
+            "memo": self.recarga["memo"],
+            "transfer_account_id": "civica-id",
+            "transfer_transaction_id": "destination-transfer",
+        }
+        destination = {
+            "id": "destination-transfer",
+            "date": self.recarga["date"],
+            "amount": 2019000,
+            "memo": self.recarga["memo"],
+            "transfer_account_id": "nequi-id",
+            "transfer_transaction_id": "source-transfer",
+        }
+        with patch.object(civica, "_get", side_effect=[
+            {"transactions": [source]}, {"transactions": [destination]}
+        ]), patch.object(civica, "_delete") as delete, patch.object(civica, "_post") as post:
+            result = civica.conciliar_recarga_civica(
+                "budget", {"id": "nequi-id"},
+                {"id": "civica-id", "transfer_payee_id": "transfer-payee-civica"},
+                self.recarga,
+            )
+        self.assertEqual(result["status"], "already_linked")
+        delete.assert_not_called()
+        post.assert_not_called()
+
+    def test_repairs_source_side_when_destination_half_was_deleted(self):
+        orphan = {
+            "id": "orphan-source",
+            "date": self.recarga["date"],
+            "amount": -2019000,
+            "memo": self.recarga["memo"],
+            "transfer_account_id": "civica-id",
+            "transfer_transaction_id": "missing-destination",
+        }
+        created = {"id": "repaired-transfer", "transfer_account_id": "civica-id"}
+        with patch.object(civica, "_get", side_effect=[
+            {"transactions": [orphan]}, {"transactions": []},
+            {"transactions": []}, {"transactions": []},
+            {"transactions": []}, {"transactions": []},
+        ]), patch.object(civica, "_delete") as delete, \\
+             patch.object(civica, "_post", return_value={"transaction": created}) as post:
+            result = civica.conciliar_recarga_civica(
+                "budget", {"id": "nequi-id"},
+                {"id": "civica-id", "transfer_payee_id": "transfer-payee-civica"},
+                self.recarga,
+            )
+        self.assertEqual(result["status"], "created_transfer")
+        delete.assert_called_once_with("/budgets/budget/transactions/orphan-source")
+        post.assert_called_once()
+
     def test_does_not_modify_ambiguous_bank_debits(self):
         candidate = {
             "id": "bank-import",
