@@ -12,3 +12,6 @@ client = MongoClient(
 
 db = client.facturas
 productos = db.productos
+
+# Espejo de solo lectura alimentado por ynab-monitor en el mismo clúster Atlas.
+ynab_mirror_db = client.ynab_monitor
