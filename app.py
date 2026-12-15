@@ -593,17 +593,15 @@ with st.container(border=True):
         st.session_state["civica_search_error"] = None
         st.session_state["civica_movimientos"] = None
 
-    refresh_col, status_col = st.columns([1, 1.5], vertical_alignment="center")
-    with refresh_col:
-        refresh_civica = st.button(
-            "Refresh records",
-            use_container_width=True,
-            disabled=(
-                st.session_state.get("civica_future") is not None
-                and not st.session_state["civica_future"].done()
-            ),
-            key="refresh_civica_records",
-        )
+    refresh_civica = st.button(
+        "Refresh records",
+        use_container_width=True,
+        disabled=(
+            st.session_state.get("civica_future") is not None
+            and not st.session_state["civica_future"].done()
+        ),
+        key="refresh_civica_records",
+    )
     if refresh_civica:
         st.session_state["civica_future"] = _gmail_executor().submit(
             _consultar_movimientos_civica_en_segundo_plano
@@ -627,12 +625,25 @@ with st.container(border=True):
         elif st.session_state.get("civica_search_error"):
             st.error(f"No se pudieron consultar los correos: {st.session_state['civica_search_error']}")
 
-    _mostrar_estado_civica()
+    # Monta el fragmento solo mientras la consulta está activa. Una vez termina,
+    # desaparece por completo y no deja un bloque vacío en la interfaz.
+    if st.session_state.get("civica_future") is not None:
+        _mostrar_estado_civica()
+    elif st.session_state.get("civica_search_error"):
+        st.error(f"No se pudieron consultar los correos: {st.session_state['civica_search_error']}")
 
     movimientos = st.session_state.get("civica_movimientos")
     if movimientos is not None:
-        recargas = movimientos.get("recargas", [])
-        viajes_metro = movimientos.get("viajes", [])
+        recargas = sorted(
+            movimientos.get("recargas", []),
+            key=lambda item: (item["date"], item["received_time"]),
+            reverse=True,
+        )
+        viajes_metro = sorted(
+            movimientos.get("viajes", []),
+            key=lambda item: (item["date"], item["time"]),
+            reverse=True,
+        )
 
         st.divider()
         st.markdown("**Nequi → Cívica**")
