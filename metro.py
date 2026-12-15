@@ -1,5 +1,6 @@
 """Importación revisable de viajes Metro desde resúmenes de Cívica."""
 import re
+import base64
 from datetime import datetime
 from decimal import Decimal
 from html.parser import HTMLParser
@@ -88,10 +89,20 @@ def parsear_movimientos_civica(message):
         return []
 
     html = message.get("htmlBody") or message.get("body") or ""
+
+    def collect_html(part):
+        body = part.get("body", {}) or {}
+        data = body.get("data")
+        chunks = []
+        if data and part.get("mimeType", "").casefold() == "text/html":
+            data += "=" * (-len(data) % 4)
+            chunks.append(base64.urlsafe_b64decode(data).decode("utf-8", errors="replace"))
+        for child in part.get("parts", []) or []:
+            chunks.extend(collect_html(child))
+        return chunks
+
     if not html:
-        # Gmail API payload: el HTML se decodifica mediante el helper compartido.
-        from civica import _plain_text
-        html = _plain_text(payload)
+        html = "\\n".join(collect_html(payload))
     parser = _Rows()
     parser.feed(html)
     results = []
