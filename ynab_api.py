@@ -46,6 +46,7 @@ def _get(path, params=None, force_refresh=False):
         )
 
     if force_refresh:
+        _get_cached.clear()
         response = requests.get(
             f"{BASE_URL}{path}", headers=ynab_headers(), params=params, timeout=20
         )
