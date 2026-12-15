@@ -218,8 +218,14 @@ def crear_transferencia_civica(budget_id, source_id, destination_id, transfer_pa
     return data.get("transaction")
 
 
+def _assert_ynab_mirror_fresh(budget_id):
+    from ynab_mirror import assert_mirror_fresh
+    return assert_mirror_fresh(budget_id)
+
+
 def conciliar_recarga_civica(budget_id, cuenta_nequi, cuenta_civica, recarga):
     """Convierte el débito bancario importado en transferencia o crea la transferencia si aún no llegó."""
+    _assert_ynab_mirror_fresh(budget_id)
     source_id = cuenta_nequi["id"]
     destination_id = cuenta_civica["id"]
     transfer_payee_id = cuenta_civica.get("transfer_payee_id")

@@ -82,6 +82,9 @@ class CivicaEmailTests(unittest.TestCase):
 
 class CivicaTransferTests(unittest.TestCase):
     def setUp(self):
+        self.fresh_mirror = patch.object(civica, "_assert_ynab_mirror_fresh")
+        self.fresh_mirror.start()
+        self.addCleanup(self.fresh_mirror.stop)
         self.recarga = {
             "amount": 2019,
             "date": "2026-12-14",

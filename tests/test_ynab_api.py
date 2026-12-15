@@ -4,6 +4,39 @@ from unittest.mock import patch
 import ynab_api
 
 
+
+class AtlasMirrorReadTests(unittest.TestCase):
+    def test_supported_get_uses_atlas_without_calling_ynab(self):
+        from types import SimpleNamespace
+        mirror = SimpleNamespace(
+            get_mirror_response=lambda path, params: {"accounts": [{"id": "civica"}]},
+            assert_mirror_fresh=lambda plan_id: None,
+        )
+        with patch.dict("sys.modules", {"ynab_mirror": mirror}), \
+             patch.object(ynab_api.requests, "get") as get:
+            result = ynab_api._get("/budgets/budget-1/accounts")
+        self.assertEqual(result["accounts"][0]["id"], "civica")
+        get.assert_not_called()
+
+    def test_forced_mirror_read_requires_fresh_sync(self):
+        from types import SimpleNamespace
+        checked = []
+        mirror = SimpleNamespace(
+            get_mirror_response=lambda path, params: {"transactions": []},
+            assert_mirror_fresh=lambda plan_id: checked.append(plan_id),
+        )
+        with patch.dict("sys.modules", {"ynab_mirror": mirror}), \
+             patch.object(ynab_api.requests, "get") as get:
+            result = ynab_api._get(
+                "/budgets/budget-1/accounts/civica/transactions",
+                params={"since_date": "2026-12-14"},
+                force_refresh=True,
+            )
+        self.assertEqual(result, {"transactions": []})
+        self.assertEqual(checked, ["budget-1"])
+        get.assert_not_called()
+
+
 class AccountResolutionTests(unittest.TestCase):
     def setUp(self):
         self.accounts = [
