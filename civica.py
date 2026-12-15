@@ -238,7 +238,6 @@ def conciliar_recarga_civica(budget_id, cuenta_nequi, cuenta_civica, recarga):
             tx for tx in response.get("transactions", [])
             if not tx.get("deleted", False)
             and tx.get("date") == recarga["date"]
-            and (tx.get("memo") or "").strip() == recarga["memo"]
         ]
 
     source_transactions = account_transactions(source_id)
@@ -250,11 +249,13 @@ def conciliar_recarga_civica(budget_id, cuenta_nequi, cuenta_civica, recarga):
         tx for tx in source_transactions
         if tx.get("amount") == expected_source_amount
         and tx.get("transfer_account_id") == destination_id
+        and (tx.get("memo") or "").strip() == recarga["memo"]
     ]
     linked_destination = [
         tx for tx in destination_transactions
         if tx.get("amount") == expected_destination_amount
         and tx.get("transfer_account_id") == source_id
+        and (tx.get("memo") or "").strip() == recarga["memo"]
     ]
 
     if len(linked_source) > 1 or len(linked_destination) > 1:
@@ -275,6 +276,23 @@ def conciliar_recarga_civica(budget_id, cuenta_nequi, cuenta_civica, recarga):
             "YNAB muestra ambas partes de la transferencia, pero sus vínculos no coinciden. "
             "No se modificó ninguna para evitar duplicados."
         )
+
+    # Si el ID de la contraparte todavía existe, no asumir que fue borrada:
+    # pudo editarse su memo o importe. En ese caso, detenerse sin tocarla.
+    if linked_source:
+        counterpart_id = linked_source[0].get("transfer_transaction_id")
+        if counterpart_id and any(tx.get("id") == counterpart_id for tx in destination_transactions):
+            raise RuntimeError(
+                "La contraparte de Cívica existe, pero sus datos no coinciden con el recibo. "
+                "No se modificó ninguna transacción."
+            )
+    if linked_destination:
+        counterpart_id = linked_destination[0].get("transfer_transaction_id")
+        if counterpart_id and any(tx.get("id") == counterpart_id for tx in source_transactions):
+            raise RuntimeError(
+                "La contraparte de Nequi existe, pero sus datos no coinciden con el recibo. "
+                "No se modificó ninguna transacción."
+            )
 
     # Si solo queda una mitad, el enlace está roto. Eliminar únicamente esa
     # mitad exacta y comprobar que desapareció antes de reconstruir la pareja.
