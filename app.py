@@ -1,6 +1,7 @@
 """Factura → YNAB: interfaz minimalista para importar y clasificar facturas."""
 import html
 import io
+import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 
 import streamlit as st
@@ -635,8 +636,12 @@ with st.container(border=True):
         categorias_metro = traer_categorias(budget_id)
         categorias_transporte = [
             item for item in categorias_metro
-            if item["nombre"].split(" → ")[-1].strip().casefold()
-            in {"transporte", "transportation"}
+            if "".join(
+                caracter for caracter in unicodedata.normalize(
+                    "NFKC", item["nombre"].split(" → ")[-1]
+                )
+                if unicodedata.category(caracter)[0] in {"L", "M", "N"}
+            ).casefold() in {"transporte", "transportation"}
         ]
         if len(categorias_transporte) == 1:
             categoria_transporte_id = categorias_transporte[0]["id"]
