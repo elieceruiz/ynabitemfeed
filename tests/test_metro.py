@@ -43,6 +43,48 @@ class MetroTripTests(unittest.TestCase):
         self.assertEqual(trips[0]["amount"], 3820)
         self.assertEqual(trips[0]["date"], "2026-12-14")
 
+    def test_same_trip_in_different_emails_gets_same_event_id(self):
+        row = ("14/12/2026 8:19:10 p. m.", "Metro(a;b;j;k;p) - est oc tq3e", "Pago de viaje", "(D) $3.820")
+        first = self.message([row])
+        second = self.message([row])
+        second["id"] = "civica-summary-2"
+
+        first_trip = metro.parsear_movimientos_civica(first)[0]
+        second_trip = metro.parsear_movimientos_civica(second)[0]
+
+        self.assertNotEqual(first_trip["message_id"], second_trip["message_id"])
+        self.assertEqual(first_trip["event_id"], second_trip["event_id"])
+
+    def test_event_identity_normalizes_local_whitespace_and_case(self):
+        first = self.message([
+            ("14/12/2026 8:19:10 p. m.", "Metro  A;B", "Pago de viaje", "$3.820")
+        ])
+        second = self.message([
+            ("14/12/2026 8:19:10 p. m.", " metro a;b ", "Pago de viaje", "$3.820")
+        ])
+        first["id"] = "summary-a"
+        second["id"] = "summary-b"
+
+        first_trip = metro.parsear_movimientos_civica(first)[0]
+        second_trip = metro.parsear_movimientos_civica(second)[0]
+
+        self.assertEqual(first_trip["event_id"], second_trip["event_id"])
+
+    def test_different_trip_details_keep_distinct_event_ids(self):
+        first = self.message([
+            ("14/12/2026 8:19:10 p. m.", "Metro", "Pago de viaje", "$3.820")
+        ])
+        second = self.message([
+            ("14/12/2026 8:19:11 p. m.", "Metro", "Pago de viaje", "$3.820")
+        ])
+        first["id"] = "summary-a"
+        second["id"] = "summary-b"
+
+        first_trip = metro.parsear_movimientos_civica(first)[0]
+        second_trip = metro.parsear_movimientos_civica(second)[0]
+
+        self.assertNotEqual(first_trip["event_id"], second_trip["event_id"])
+
     def test_cutoff_is_strictly_2000_colombia(self):
         message = self.message([
             ("14/12/2026 7:59:59 p. m.", "Metro", "Pago de viaje", "$3.820"),
