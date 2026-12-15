@@ -599,21 +599,21 @@ with st.container(border=True):
 
     resultados_civica = resultados
     if resultados_civica:
-        for item in resultados_civica:
-            st.markdown(
-                f"**{item['date']} · {item['received_time']} · ${item['amount']:,.0f} COP**"
-            )
-            st.caption(f"Memo: {item['memo']}")
-            if item["status"] == "converted_bank_import":
-                st.success("Existing Nequi bank debit converted to a linked, approved Cívica transfer.")
-            elif item["status"] == "created_transfer":
-                st.success("Linked Nequi → Cívica transfer created and approved.")
-            elif item["status"] == "already_linked":
-                st.info("This Cívica receipt is already linked in YNAB. No duplicate created.")
-            else:
-                st.error(f"Not changed: {item['error']}")
-            if item.get("transaction_id"):
-                st.caption(f"YNAB transaction ID: {item['transaction_id']}")
+        item = resultados_civica[-1]
+        st.markdown(
+            f"**Última recarga · {item['date']} · {item['received_time']} · ${item['amount']:,.0f} COP**"
+        )
+        st.caption(f"Memo: {item['memo']}")
+        if item["status"] == "converted_bank_import":
+            st.success("Existing Nequi bank debit converted to a linked, approved Cívica transfer.")
+        elif item["status"] == "created_transfer":
+            st.success("Linked Nequi → Cívica transfer created and approved.")
+        elif item["status"] == "already_linked":
+            st.info("This Cívica receipt is already linked in YNAB. No duplicate created.")
+        else:
+            st.error(f"Not changed: {item['error']}")
+        if item.get("transaction_id"):
+            st.caption(f"YNAB transaction ID: {item['transaction_id']}")
     elif not civica_error:
         st.info("No eligible successful Cívica top-up emails were found after the cutoff.")
 
