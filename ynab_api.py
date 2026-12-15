@@ -36,7 +36,23 @@ def _clear_ynab_read_cache():
 
 
 def _get(path, params=None, force_refresh=False):
-    """GET compartido con caché breve y enfriamiento ante HTTP 429."""
+    """Lee del espejo persistente de Atlas; usa YNAB solo para rutas no espejadas."""
+    try:
+        from ynab_mirror import assert_mirror_fresh, get_mirror_response
+        mirrored = get_mirror_response(path, params)
+    except Exception:
+        mirrored = None
+        if force_refresh:
+            raise
+
+    if mirrored is not None:
+        if force_refresh:
+            budget_match = __import__("re").match(r"/budgets/([^/]+)", path)
+            if budget_match:
+                assert_mirror_fresh(budget_match.group(1))
+        return mirrored
+
+    """Fallback con caché para endpoints que aún no están en el espejo."""
     now = time.time()
     cooldown_until = st.session_state.get("_ynab_429_cooldown_until", 0)
     if now < cooldown_until:
@@ -76,6 +92,7 @@ def _post(path, payload):
     response.raise_for_status()
     data = response.json()["data"]
     _clear_ynab_read_cache()
+    _write_through_transactions(path, data)
     return data
 
 
@@ -87,6 +104,7 @@ def _put(path, payload):
     response.raise_for_status()
     data = response.json()["data"]
     _clear_ynab_read_cache()
+    _write_through_transactions(path, data)
     return data
 
 
@@ -98,7 +116,35 @@ def _delete(path):
     response.raise_for_status()
     data = response.json()["data"]
     _clear_ynab_read_cache()
+    import re
+    match = re.match(r"/budgets/([^/]+)/transactions/([^/]+)", path)
+    if match:
+        from ynab_mirror import mark_transaction_deleted
+        mark_transaction_deleted(match.group(1), match.group(2))
     return data
+
+
+def _write_through_transactions(path, data):
+    import re
+    match = re.match(r"/budgets/([^/]+)/transactions", path)
+    if not match:
+        return
+    transactions = []
+    if isinstance(data, dict):
+        if data.get("transaction"):
+            transactions.append(data["transaction"])
+        transactions.extend(data.get("transactions", []))
+    if transactions:
+        from ynab_mirror import upsert_transaction
+        for transaction in transactions:
+            try:
+                upsert_transaction(match.group(1), transaction)
+            except Exception as exc:
+                raise RuntimeError(
+                    f"YNAB confirmed transaction {transaction.get('id')}, "
+                    f"but Atlas mirror write-through failed: {exc}. "
+                    "Do not retry this transaction until checking YNAB."
+                ) from exc
 
 
 def obtener_presupuestos():
