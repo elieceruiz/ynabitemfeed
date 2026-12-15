@@ -65,7 +65,9 @@ class MetroTripTests(unittest.TestCase):
             {"id": "match", "date": trip["date"], "amount": -3820000, "memo": "Estadio A Madera (20:19:10)"},
         ]
         with patch.object(metro, "_get", return_value={"transactions": transactions}):
-            found = metro.viajes_ynab_existentes("budget", "civica-account", trip)
+            found = metro.viajes_ynab_existentes(
+                "budget", "civica-account", trip, force_refresh=True
+            )
         self.assertEqual([tx["id"] for tx in found], ["match"])
 
     def test_creation_uses_civica_account_and_green_flag(self):

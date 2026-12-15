@@ -706,7 +706,8 @@ with st.container(border=True):
                         # Segunda comprobación justo antes del POST para evitar
                         # duplicar un registro creado mientras el formulario estaba abierto.
                         recheck = viajes_ynab_existentes(
-                            budget_id, cuenta_civica_metro["id"], viaje
+                            budget_id, cuenta_civica_metro["id"], viaje,
+                            force_refresh=True,
                         )
                         if recheck:
                             st.warning("This trip is already in YNAB. No duplicate was created.")
