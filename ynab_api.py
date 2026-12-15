@@ -6,6 +6,8 @@ o automáticamente si solo hay una cuenta activa. Si no hay coincidencia,
 exige selección explícita.
 """
 from decimal import Decimal, InvalidOperation
+import hashlib
+import time
 
 import requests
 import streamlit as st
@@ -19,7 +21,8 @@ def ynab_headers():
     return {"Authorization": f"Bearer {st.secrets['YNAB_TOKEN']}", "Content-Type": "application/json"}
 
 
-def _get(path, params=None):
+@st.cache_data(ttl=60, show_spinner=False)
+def _get_cached(path, params, token_fingerprint):
     response = requests.get(
         f"{BASE_URL}{path}", headers=ynab_headers(), params=params, timeout=20
     )
@@ -27,12 +30,52 @@ def _get(path, params=None):
     return response.json()["data"]
 
 
+def _clear_ynab_read_cache():
+    _get_cached.clear()
+    st.session_state.pop("_ynab_429_cooldown_until", None)
+
+
+def _get(path, params=None, force_refresh=False):
+    """GET compartido con caché breve y enfriamiento ante HTTP 429."""
+    now = time.time()
+    cooldown_until = st.session_state.get("_ynab_429_cooldown_until", 0)
+    if now < cooldown_until:
+        raise RuntimeError(
+            "YNAB rate limit reached (HTTP 429). Automatic retries are paused "
+            "for 60 seconds to avoid sending more requests."
+        )
+
+    if force_refresh:
+        response = requests.get(
+            f"{BASE_URL}{path}", headers=ynab_headers(), params=params, timeout=20
+        )
+        try:
+            response.raise_for_status()
+        except requests.HTTPError as exc:
+            if response.status_code == 429:
+                st.session_state["_ynab_429_cooldown_until"] = now + 60
+            raise
+        return response.json()["data"]
+
+    fingerprint = hashlib.sha256(
+        str(st.secrets["YNAB_TOKEN"]).encode("utf-8")
+    ).hexdigest()
+    try:
+        return _get_cached(path, params, fingerprint)
+    except requests.HTTPError as exc:
+        if exc.response is not None and exc.response.status_code == 429:
+            st.session_state["_ynab_429_cooldown_until"] = now + 60
+        raise
+
+
 def _post(path, payload):
     response = requests.post(
         f"{BASE_URL}{path}", headers=ynab_headers(), json=payload, timeout=30
     )
     response.raise_for_status()
-    return response.json()["data"]
+    data = response.json()["data"]
+    _clear_ynab_read_cache()
+    return data
 
 
 def _put(path, payload):
@@ -41,7 +84,9 @@ def _put(path, payload):
         f"{BASE_URL}{path}", headers=ynab_headers(), json=payload, timeout=30
     )
     response.raise_for_status()
-    return response.json()["data"]
+    data = response.json()["data"]
+    _clear_ynab_read_cache()
+    return data
 
 
 def _delete(path):
@@ -50,7 +95,9 @@ def _delete(path):
         f"{BASE_URL}{path}", headers=ynab_headers(), timeout=30
     )
     response.raise_for_status()
-    return response.json()["data"]
+    data = response.json()["data"]
+    _clear_ynab_read_cache()
+    return data
 
 
 def obtener_presupuestos():
