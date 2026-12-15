@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from zoneinfo import ZoneInfo
 
-from ynab_api import _a_milliunits, _get, _post, _put
+from ynab_api import _a_milliunits, _delete, _get, _post, _put
 
 BOGOTA = ZoneInfo("America/Bogota")
 CORTE_LOCAL = datetime(2026, 12, 14, 15, 0, 0, tzinfo=BOGOTA)
@@ -229,29 +229,74 @@ def conciliar_recarga_civica(budget_id, cuenta_nequi, cuenta_civica, recarga):
             "no se modificó ninguna transacción."
         )
 
-    data = _get(
-        f"/budgets/{budget_id}/accounts/{source_id}/transactions",
-        params={"since_date": recarga["date"]},
-    )
-    transactions = [
-        tx for tx in data.get("transactions", [])
-        if not tx.get("deleted", False)
-        and tx.get("date") == recarga["date"]
-        and tx.get("amount") == _a_milliunits(recarga["amount"])
+    def account_transactions(account_id):
+        response = _get(
+            f"/budgets/{budget_id}/accounts/{account_id}/transactions",
+            params={"since_date": recarga["date"]},
+        )
+        return [
+            tx for tx in response.get("transactions", [])
+            if not tx.get("deleted", False)
+            and tx.get("date") == recarga["date"]
+            and (tx.get("memo") or "").strip() == recarga["memo"]
+        ]
+
+    source_transactions = account_transactions(source_id)
+    destination_transactions = account_transactions(destination_id)
+    expected_source_amount = _a_milliunits(recarga["amount"])
+    expected_destination_amount = -expected_source_amount
+
+    linked_source = [
+        tx for tx in source_transactions
+        if tx.get("amount") == expected_source_amount
+        and tx.get("transfer_account_id") == destination_id
+    ]
+    linked_destination = [
+        tx for tx in destination_transactions
+        if tx.get("amount") == expected_destination_amount
+        and tx.get("transfer_account_id") == source_id
     ]
 
-    linked = [
-        tx for tx in transactions
-        if tx.get("transfer_account_id") == destination_id
-        and (tx.get("memo") or "").strip() == recarga["memo"]
-    ]
-    if len(linked) == 1:
-        return {"status": "already_linked", "transaction": linked[0]}
-    if len(linked) > 1:
+    if len(linked_source) > 1 or len(linked_destination) > 1:
         raise RuntimeError(
-            "Hay varias transferencias Nequi → Cívica con el mismo importe y fecha. "
+            "Hay varias partes de transferencia para esta recarga. "
             "No se modificó ninguna."
         )
+
+    if linked_source and linked_destination:
+        source_tx = linked_source[0]
+        destination_tx = linked_destination[0]
+        if (
+            source_tx.get("transfer_transaction_id") == destination_tx.get("id")
+            and destination_tx.get("transfer_transaction_id") == source_tx.get("id")
+        ):
+            return {"status": "already_linked", "transaction": source_tx}
+        raise RuntimeError(
+            "YNAB muestra ambas partes de la transferencia, pero sus vínculos no coinciden. "
+            "No se modificó ninguna para evitar duplicados."
+        )
+
+    # Si solo queda una mitad, el enlace está roto. Eliminar únicamente esa
+    # mitad exacta y comprobar que desapareció antes de reconstruir la pareja.
+    orphan = linked_source[0] if linked_source else (
+        linked_destination[0] if linked_destination else None
+    )
+    if orphan:
+        orphan_account_id = source_id if linked_source else destination_id
+        _delete(f"/budgets/{budget_id}/transactions/{orphan['id']}")
+        remaining = account_transactions(orphan_account_id)
+        if any(tx.get("id") == orphan["id"] for tx in remaining):
+            raise RuntimeError(
+                "YNAB no confirmó la eliminación de la mitad huérfana. "
+                "No se creó otra transferencia."
+            )
+        source_transactions = account_transactions(source_id)
+        destination_transactions = account_transactions(destination_id)
+
+    transactions = [
+        tx for tx in source_transactions
+        if tx.get("amount") == expected_source_amount
+    ]
 
     # YNAB ya importó el débito de la cuenta bancaria: convertirlo in situ.
     # El memo exacto y la cuenta de origen evitan tocar otros gastos del mismo valor.
