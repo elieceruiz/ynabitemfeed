@@ -21,7 +21,7 @@ def mirror_sync_status(plan_id):
 def assert_mirror_fresh(plan_id, max_age_seconds=900):
     """Evita escrituras automáticas si el último ciclo del espejo falló o está viejo."""
     status = mirror_sync_status(plan_id)
-    if status.get("status") != "success":
+    if status.get("status") not in {"ok", "success"}:
         detail = status.get("error") or status.get("status") or "unknown"
         raise RuntimeError(
             f"Atlas YNAB mirror is not synchronized ({detail}). "
