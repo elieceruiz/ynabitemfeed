@@ -243,6 +243,7 @@ def conciliar_recarga_civica(budget_id, cuenta_nequi, cuenta_civica, recarga):
     linked = [
         tx for tx in transactions
         if tx.get("transfer_account_id") == destination_id
+        and (tx.get("memo") or "").strip() == recarga["memo"]
     ]
     if len(linked) == 1:
         return {"status": "already_linked", "transaction": linked[0]}
@@ -259,6 +260,11 @@ def conciliar_recarga_civica(budget_id, cuenta_nequi, cuenta_civica, recarga):
         if not tx.get("transfer_account_id")
         and (tx.get("memo") or "").strip() == recarga["memo"]
     ]
+    if any(tx.get("matched_transaction_id") for tx in candidates):
+        raise RuntimeError(
+            "El débito ya está emparejado con otro movimiento de YNAB. "
+            "No se modificó para evitar romper esa conciliación."
+        )
     if len(candidates) > 1:
         raise RuntimeError(
             "Hay varios débitos bancarios idénticos para esta recarga. "
