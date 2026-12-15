@@ -101,11 +101,12 @@ class CivicaTransferTests(unittest.TestCase):
     def test_transfer_payload_is_linked_cleared_and_green(self):
         with patch.object(civica, "_post", return_value={"transaction": {"id": "tx-1"}}) as post:
             result = civica.crear_transferencia_civica(
-                "budget", "nequi-id", "civica-id", self.recarga
+                "budget", "nequi-id", "civica-id", "transfer-payee-civica", self.recarga
             )
         payload = post.call_args.args[1]["transaction"]
         self.assertEqual(payload["account_id"], "nequi-id")
-        self.assertEqual(payload["transfer_account_id"], "civica-id")
+        self.assertEqual(payload["payee_id"], "transfer-payee-civica")
+        self.assertNotIn("transfer_account_id", payload)
         self.assertEqual(payload["amount"], -2019000)
         self.assertEqual(payload["date"], "2026-12-14")
         self.assertEqual(payload["memo"], "NEQUI A CÍVICA (15:23)")
@@ -171,6 +172,8 @@ class CivicaTransferTests(unittest.TestCase):
         self.assertEqual(result["status"], "created_transfer")
         payload = post.call_args.args[1]["transaction"]
         self.assertTrue(payload["approved"])
+        self.assertEqual(payload["payee_id"], "transfer-payee-civica")
+        self.assertNotIn("transfer_account_id", payload)
         self.assertEqual(payload["flag_color"], "green")
 
     def test_recreates_transfer_when_previous_link_was_deleted(self):
