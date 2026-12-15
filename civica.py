@@ -195,9 +195,9 @@ def transferencia_civica_existente(budget_id, source_id, destination_id, recarga
     return None
 
 
-def crear_transferencia_civica(budget_id, source_id, destination_id, recarga):
+def crear_transferencia_civica(budget_id, source_id, destination_id, transfer_payee_id, recarga):
     """Crea una transferencia vinculada; YNAB genera el movimiento espejo."""
-    if not all((budget_id, source_id, destination_id)):
+    if not all((budget_id, source_id, destination_id, transfer_payee_id)):
         raise ValueError("Falta el presupuesto o alguna de las cuentas.")
     if source_id == destination_id:
         raise ValueError("La cuenta de origen y destino deben ser diferentes.")
@@ -206,7 +206,7 @@ def crear_transferencia_civica(budget_id, source_id, destination_id, recarga):
         f"/budgets/{budget_id}/transactions",
         {"transaction": {
             "account_id": source_id,
-            "transfer_account_id": destination_id,
+            "payee_id": transfer_payee_id,
             "date": recarga["date"],
             "amount": _a_milliunits(recarga["amount"]),
             "memo": recarga["memo"],
@@ -361,7 +361,7 @@ def conciliar_recarga_civica(budget_id, cuenta_nequi, cuenta_civica, recarga):
         f"/budgets/{budget_id}/transactions",
         {"transaction": {
             "account_id": source_id,
-            "transfer_account_id": destination_id,
+            "payee_id": transfer_payee_id,
             "date": recarga["date"],
             "amount": _a_milliunits(recarga["amount"]),
             "memo": recarga["memo"],
@@ -371,6 +371,8 @@ def conciliar_recarga_civica(budget_id, cuenta_nequi, cuenta_civica, recarga):
         }},
     )
     transaction = created.get("transaction")
-    if not transaction:
-        raise RuntimeError("YNAB no devolvió la transferencia creada.")
+    if not transaction or transaction.get("transfer_account_id") != destination_id:
+        raise RuntimeError(
+            "YNAB no confirmó la transferencia a Cívica; revisa el movimiento antes de reintentar."
+        )
     return {"status": "created_transfer", "transaction": transaction}
