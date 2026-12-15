@@ -40,11 +40,16 @@ def _get(path, params=None, force_refresh=False):
     """Lee del espejo persistente de Atlas; usa YNAB solo para rutas no espejadas."""
     try:
         from ynab_mirror import assert_mirror_fresh, get_mirror_response
+    except Exception as exc:
+        raise RuntimeError(
+            f"Atlas YNAB mirror is unavailable; refusing another YNAB read: {exc}"
+        ) from exc
+    try:
         mirrored = get_mirror_response(path, params)
-    except Exception:
-        mirrored = None
-        if force_refresh:
-            raise
+    except Exception as exc:
+        raise RuntimeError(
+            f"Atlas YNAB mirror read failed; refusing another YNAB read: {exc}"
+        ) from exc
 
     if mirrored is not None:
         if force_refresh:
