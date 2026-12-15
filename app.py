@@ -51,6 +51,12 @@ from civica import (
     conciliar_recarga_civica,
     resolver_cuentas_transferencia,
 )
+from metro import (
+    ESTACIONES,
+    buscar_viajes_metro,
+    viajes_ynab_existentes,
+    crear_viaje_metro,
+)
 
 
 @st.cache_resource
@@ -616,6 +622,100 @@ with st.container(border=True):
             st.caption(f"YNAB transaction ID: {item['transaction_id']}")
     elif not civica_error:
         st.info("No eligible successful Cívica top-up emails were found after the cutoff.")
+
+# FLUJO INDEPENDIENTE — VIAJES METRO DESDE LOS CORREOS DE CÍVICA.
+# Solo lee filas "Pago de viaje"; las recargas y actualizaciones no se consideran gastos.
+st.markdown('<div class="step-label">Metro · Trips</div>', unsafe_allow_html=True)
+with st.container(border=True):
+    st.markdown("**Viajes pendientes de clasificar**")
+    st.caption("Desde el 14 de diciembre de 2026, 20:00 · Solo movimientos «Pago de viaje» de Cívica.")
+    try:
+        viajes_metro = buscar_viajes_metro(conectar_gmail())
+        _, cuenta_civica_metro = resolver_cuentas_transferencia(cuentas)
+        categorias_metro = traer_categorias(budget_id)
+        categorias_transporte = [
+            item for item in categorias_metro
+            if item["nombre"].split(" → ")[-1].strip().casefold()
+            in {"transporte", "transportation"}
+        ]
+        if len(categorias_transporte) == 1:
+            categoria_transporte_id = categorias_transporte[0]["id"]
+        else:
+            categoria_transporte_id = None
+
+        if not viajes_metro:
+            st.info("No se encontraron nuevos pagos de viaje desde el corte.")
+        else:
+            for viaje in viajes_metro:
+                st.divider()
+                st.markdown(
+                    f"**{viaje['date']} · {viaje['time']} · ${viaje['amount']:,.0f} COP**"
+                )
+                st.caption(f"Registro Cívica: {viaje['local']}")
+                existentes = viajes_ynab_existentes(
+                    budget_id, cuenta_civica_metro["id"], viaje
+                )
+                if len(existentes) == 1:
+                    st.success(
+                        f"Ya registrado en YNAB: {existentes[0].get('memo') or 'sin memo'}"
+                    )
+                    st.caption(f"YNAB transaction ID: {existentes[0]['id']}")
+                    continue
+                if len(existentes) > 1:
+                    st.error(
+                        "Hay varias transacciones que coinciden con este viaje. "
+                        "No se creará ninguna otra."
+                    )
+                    continue
+                if not categoria_transporte_id:
+                    st.error(
+                        "No se encontró una única categoría Transporte/Transportation "
+                        "en YNAB. No se habilitó la creación."
+                    )
+                    continue
+
+                col_origen, col_destino = st.columns(2)
+                key = viaje["event_id"]
+                with col_origen:
+                    origen = st.selectbox(
+                        "Origen", options=ESTACIONES, index=None,
+                        placeholder="Estación de origen",
+                        key=f"metro_origin_{key}",
+                    )
+                with col_destino:
+                    destino = st.selectbox(
+                        "Destino", options=ESTACIONES, index=None,
+                        placeholder="Estación de destino",
+                        key=f"metro_destination_{key}",
+                    )
+                if st.button(
+                    "Registrar viaje en YNAB",
+                    type="primary",
+                    use_container_width=True,
+                    disabled=not origen or not destino or origen == destino,
+                    key=f"metro_submit_{key}",
+                ):
+                    try:
+                        # Segunda comprobación justo antes del POST para evitar
+                        # duplicar un registro creado mientras el formulario estaba abierto.
+                        recheck = viajes_ynab_existentes(
+                            budget_id, cuenta_civica_metro["id"], viaje
+                        )
+                        if recheck:
+                            st.warning("El viaje ya aparece en YNAB. No se creó otro.")
+                        else:
+                            transaction = crear_viaje_metro(
+                                budget_id, cuenta_civica_metro["id"],
+                                categoria_transporte_id, viaje, origen, destino,
+                            )
+                            st.success(
+                                f"Viaje registrado: {origen} → {destino}."
+                            )
+                            st.caption(f"YNAB transaction ID: {transaction['id']}")
+                    except Exception as exc:
+                        st.error(f"No se pudo registrar el viaje: {exc}")
+    except Exception as exc:
+        st.error(f"No se pudieron consultar los viajes de Cívica/YNAB: {exc}")
 
 with st.container(border=True):
     budget_name_display = str(budget_name).replace(" — ", " · ").replace(" – ", " · ")
