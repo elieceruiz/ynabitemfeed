@@ -47,17 +47,14 @@ except ImportError:
 
 
 from ynab_api import obtener_contexto_ynab, traer_categorias, crear_transacciones
-from ynab_mirror import assert_mirror_fresh
 from civica import (
     buscar_recargas_civica,
-    conciliar_recarga_civica,
     crear_transferencia_civica,
     resolver_cuentas_transferencia,
 )
 from metro import (
     ESTACIONES,
     buscar_viajes_metro,
-    viajes_ynab_existentes,
     crear_viaje_metro,
 )
 
