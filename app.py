@@ -187,26 +187,32 @@ st.markdown(
     [data-testid="stVerticalBlockBorderWrapper"],
     [data-testid="stMetric"],
     [data-testid="stExpander"],
-    [data-testid="stAlert"],
-    [data-testid="stAlert"] > div,
-    [data-testid="stAlert"] > div > div,
-    [data-testid="stAlert"] [role="alert"] {
-        background-color: #1b2630 !important;
-        color: #ffffff !important;
-        border: 1px solid #2c3a47 !important;
+    [data-testid="stAlert"] {
+        background-color: var(--surface) !important;
+        color: var(--ink) !important;
+        border: 1px solid var(--border) !important;
         border-radius: 14px !important;
         outline: none !important;
         box-shadow: none !important;
     }
 
-    /* Streamlit aplica fondos propios a los estados success/info/warning/error.
-       Se fuerzan también sus capas internas para evitar paneles pastel claros. */
-    [data-testid="stAlert"] [data-testid],
+    /* Un único contenedor visual para los avisos de Streamlit.
+       Las capas internas son transparentes y no dibujan bordes duplicados. */
+    [data-testid="stAlert"] > div,
+    [data-testid="stAlert"] > div > div,
     [data-testid="stAlert"] [role="alert"],
-    [data-testid="stAlert"] > div > div {
-        background-color: var(--surface) !important;
+    [data-testid="stAlert"] [data-testid] {
+        background: transparent !important;
         color: var(--ink) !important;
-        border-color: var(--border) !important;
+        border: 0 !important;
+        border-radius: 0 !important;
+        outline: none !important;
+        box-shadow: none !important;
+    }
+
+    [data-testid="stAlert"] {
+        padding: .65rem .85rem !important;
+        margin: .55rem 0 !important;
     }
 
     [data-testid="stAlert"] p,
@@ -596,7 +602,18 @@ st.markdown(
         }
 
         .block-container {
-            padding: 3.75rem .8rem 2.25rem;
+            padding: 3.75rem .8rem calc(5rem + env(safe-area-inset-bottom, 0px));
+        }
+
+        [data-testid="stAlert"] {
+            padding: .6rem .75rem !important;
+            margin: .45rem 0 !important;
+        }
+
+        [data-testid="stAlert"] p {
+            margin: 0 !important;
+            line-height: 1.45 !important;
+            overflow-wrap: anywhere;
         }
 
         h1 {
