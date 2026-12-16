@@ -85,12 +85,23 @@ MONITOR_URL = "https://ynab-monitor.eliecer-ruiz.workers.dev"
 
 
 def _render_transaction_status(message, transaction_id=None):
-    """Compact, consistent status for already-synced YNAB transactions."""
-    transaction = (
-        f'<div class="inline-status-id">YNAB transaction ID: '
-        f'<code>{html.escape(str(transaction_id))}</code></div>'
-        if transaction_id else ""
+    """Compact, consistent status for YNAB transactions already synced to Atlas."""
+    transaction_ids = (
+        transaction_id
+        if isinstance(transaction_id, (list, tuple))
+        else [transaction_id]
     )
+    transaction_ids = [value for value in transaction_ids if value]
+    transaction = ""
+    if transaction_ids:
+        label = "YNAB transaction ID" if len(transaction_ids) == 1 else "YNAB transaction IDs"
+        identifiers = ", ".join(
+            f"<code>{html.escape(str(value))}</code>"
+            for value in transaction_ids
+        )
+        transaction = (
+            f'<div class="inline-status-id">{label}: {identifiers}</div>'
+        )
     st.markdown(
         f'<div class="inline-status"><span class="inline-status-mark">✓</span>'
         f'<div><strong>{html.escape(str(message))}</strong>{transaction}</div></div>',
@@ -1235,7 +1246,15 @@ if invoice and invoice.get("items"):
                     )
                 except Exception:
                     memory_errors += 1
-            st.success(f"Invoice recorded: {len(created)} transactions created in YNAB.")
+            transaction_ids = [
+                transaction.get("id")
+                for transaction in created
+                if transaction.get("id")
+            ]
+            _render_transaction_status(
+                f"Invoice recorded: {len(created)} transactions created in YNAB.",
+                transaction_ids,
+            )
             if len(selections) == 1:
                 st.markdown(
                     '<div style="display:flex;align-items:center;gap:.55rem;'
@@ -1244,11 +1263,7 @@ if invoice and invoice.get("items"):
                     '</div>',
                     unsafe_allow_html=True,
                 )
-                transaction_id = created[0].get("id") if created else None
-                if transaction_id:
-                    st.caption("YNAB transaction ID")
-                    st.code(transaction_id, language=None)
-                else:
+                if not transaction_ids:
                     st.warning("YNAB confirmed the request, but did not return a transaction ID.")
             if memory_errors:
                 st.warning(
