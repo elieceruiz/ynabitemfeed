@@ -1235,7 +1235,15 @@ if invoice and invoice.get("items"):
                     )
                 except Exception:
                     memory_errors += 1
-            st.success(f"Invoice recorded: {len(created)} transactions created in YNAB.")
+            transaction_ids = [
+                transaction.get("id")
+                for transaction in created
+                if transaction.get("id")
+            ]
+            _render_transaction_status(
+                f"Invoice recorded: {len(created)} transactions created in YNAB.",
+                transaction_ids,
+            )
             if len(selections) == 1:
                 st.markdown(
                     '<div style="display:flex;align-items:center;gap:.55rem;'
@@ -1244,11 +1252,7 @@ if invoice and invoice.get("items"):
                     '</div>',
                     unsafe_allow_html=True,
                 )
-                transaction_id = created[0].get("id") if created else None
-                if transaction_id:
-                    st.caption("YNAB transaction ID")
-                    st.code(transaction_id, language=None)
-                else:
+                if not transaction_ids:
                     st.warning("YNAB confirmed the request, but did not return a transaction ID.")
             if memory_errors:
                 st.warning(
