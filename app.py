@@ -85,12 +85,23 @@ MONITOR_URL = "https://ynab-monitor.eliecer-ruiz.workers.dev"
 
 
 def _render_transaction_status(message, transaction_id=None):
-    """Compact, consistent status for already-synced YNAB transactions."""
-    transaction = (
-        f'<div class="inline-status-id">YNAB transaction ID: '
-        f'<code>{html.escape(str(transaction_id))}</code></div>'
-        if transaction_id else ""
+    """Compact, consistent status for YNAB transactions already synced to Atlas."""
+    transaction_ids = (
+        transaction_id
+        if isinstance(transaction_id, (list, tuple))
+        else [transaction_id]
     )
+    transaction_ids = [value for value in transaction_ids if value]
+    transaction = ""
+    if transaction_ids:
+        label = "YNAB transaction ID" if len(transaction_ids) == 1 else "YNAB transaction IDs"
+        identifiers = ", ".join(
+            f"<code>{html.escape(str(value))}</code>"
+            for value in transaction_ids
+        )
+        transaction = (
+            f'<div class="inline-status-id">{label}: {identifiers}</div>'
+        )
     st.markdown(
         f'<div class="inline-status"><span class="inline-status-mark">✓</span>'
         f'<div><strong>{html.escape(str(message))}</strong>{transaction}</div></div>',
