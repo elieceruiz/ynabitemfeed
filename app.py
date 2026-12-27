@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 import streamlit as st
 
 from db import productos
-from gmail_fetch import conectar_gmail, obtener_adjuntos, extraer_xml
+from gmail_fetch import conectar_gmail, obtener_adjuntos, extraer_xml, buscar_pagos_whoosh
 from parser_xml import leer_factura
 
 # La app puede arrancar aunque Streamlit Cloud conserve temporalmente una
@@ -70,7 +70,7 @@ def _gmail_executor():
 
 def _consultar_gmail_en_segundo_plano(dias):
     service = conectar_gmail()
-    return obtener_adjuntos(service, int(dias))
+    return {"adjuntos": obtener_adjuntos(service, int(dias)), "pagos_whoosh": buscar_pagos_whoosh(service, int(dias))}
 
 
 def _consultar_movimientos_civica_en_segundo_plano():
@@ -1039,7 +1039,9 @@ def _mostrar_estado_busqueda_gmail():
         return
     if future.done():
         try:
-            st.session_state["gmail_archivos"] = future.result()
+            resultado_gmail = future.result()
+            st.session_state["gmail_archivos"] = resultado_gmail["adjuntos"]
+            st.session_state["gmail_pagos_whoosh"] = resultado_gmail["pagos_whoosh"]
             st.session_state["gmail_search_error"] = None
         except Exception as exc:
             st.session_state["gmail_search_error"] = str(exc)
@@ -1088,6 +1090,35 @@ else:
 
 if invoice and not invoice.get("items"):
     st.warning("The file was opened, but it contains no valid product lines.")
+
+# Respaldo WHOOSH: confirmación de Mercado Pago cuando falta el XML.
+pagos_whoosh = st.session_state.get("gmail_pagos_whoosh", [])
+if not gmail_invoices and pagos_whoosh:
+    st.markdown('<div class="step-label">03 · WHOOSH payment notice</div>', unsafe_allow_html=True)
+    pago = pagos_whoosh[-1]
+    with st.container(border=True):
+        st.markdown("**WHOOSH CO · Mercado Pago**")
+        st.caption(f"Payment notice · {pago['date']} {pago.get('time') or ''} · Operation {pago['operation_id']}")
+        st.markdown(f"### ${pago['amount']:,.0f} COP")
+        st.warning("No electronic invoice was detected. This fallback uses the Mercado Pago payment notice.")
+        st.markdown("**Memo**")
+        st.code("SERVICIO DE ALQUILER DE PATINETA ELÉCTRICA")
+        if selected_id:
+            try:
+                categorias_whoosh = traer_categorias(budget_id)
+                nombres_whoosh = [item["nombre"] for item in categorias_whoosh]
+                ids_whoosh = {item["nombre"]: item["id"] for item in categorias_whoosh}
+                categoria_whoosh = st.selectbox("YNAB category", nombres_whoosh, key=f"whoosh_category_{pago['operation_id']}")
+                if st.button("Record WHOOSH payment in YNAB", type="primary", use_container_width=True, key=f"whoosh_send_{pago['operation_id']}"):
+                    fila = [{"category_id": ids_whoosh[categoria_whoosh], "proveedor": "WHOOSH CO", "precio": pago["amount"], "fecha": pago["date"], "producto": "SERVICIO DE ALQUILER DE PATINETA ELÉCTRICA"}]
+                    with st.spinner("Recording WHOOSH payment in YNAB…"):
+                        creadas = crear_transacciones(budget_id, selected_id, fila)
+                    ids = [item.get("id") for item in creadas if item.get("id")]
+                    _render_transaction_status("WHOOSH payment recorded in YNAB.", ids)
+            except Exception as exc:
+                _render_monitor_error(exc)
+        else:
+            st.warning("Select an active YNAB account before continuing.")
 
 # PASO 3 — REVISIÓN: a partir de aquí ambos orígenes comparten el proceso.
 # Se revisan los datos de cabecera, se clasifican productos y se confirma el envío.
