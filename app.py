@@ -1115,16 +1115,11 @@ for indice, factura in enumerate(gmail_invoices):
         "label": f"{factura['label']} · {factura['date']}",
     })
 for indice, pago in enumerate(pagos_sin_factura):
-    hora = str(pago.get("time") or "").strip()
-    if hora:
-        partes_hora = hora.split(":")
-        hora = ":".join(partes_hora[:3]) if len(partes_hora) >= 3 else f"{hora}:00"
-    sufijo_hora = f" ({hora})" if hora else ""
     opciones_documento.append({
         "tipo": "whoosh",
         "indice": indice,
         "pago": pago,
-        "label": f"WHOOSH CO · ${pago['amount']:,.0f} · {pago['date']}{sufijo_hora}",
+        "label": f"WHOOSH CO · ${pago['amount']:,.0f} · {pago['date']} · INVOICE NOT FOUND",
     })
 
 # Intercalar facturas y respaldos cronológicamente; no dejar WHOOSH al final.
