@@ -47,7 +47,7 @@ except ImportError:
         return texto
 
 
-from ynab_api import obtener_contexto_ynab, traer_categorias, crear_transacciones
+from ynab_api import obtener_contexto_ynab, traer_categorias, crear_transacciones, _get, _a_milliunits
 from civica import (
     buscar_recargas_civica,
     crear_transferencia_civica,
@@ -125,6 +125,27 @@ def _render_monitor_error(error):
         )
     else:
         st.error(f"Could not prepare the transaction: {html.escape(message)}")
+
+
+def _buscar_transaccion_whoosh_existente(budget_id, account_id, pago):
+    """Comprueba el espejo fresco de YNAB antes de ofrecer un segundo registro."""
+    from ynab_mirror import assert_mirror_fresh
+
+    assert_mirror_fresh(budget_id)
+    data = _get(
+        f"/budgets/{budget_id}/accounts/{account_id}/transactions",
+        params={"since_date": pago["date"]},
+    )
+    expected_amount = _a_milliunits(pago["amount"])
+    memo = "SERVICIO DE ALQUILER DE PATINETA ELÉCTRICA"
+    return [
+        tx for tx in data.get("transactions", [])
+        if not tx.get("deleted", False)
+        and tx.get("date") == pago["date"]
+        and tx.get("amount") == expected_amount
+        and (tx.get("payee_name") or "").strip().casefold() == "whoosh co"
+        and (tx.get("memo") or "").strip() == memo
+    ]
 
 
 # Configuración global de Streamlit: se mantiene centrada y sin barra lateral.
@@ -1091,16 +1112,36 @@ else:
 if invoice and not invoice.get("items"):
     st.warning("The file was opened, but it contains no valid product lines.")
 
-# Respaldo WHOOSH: confirmación de Mercado Pago cuando falta el XML.
+
+# Respaldo WHOOSH: confirmación de Mercado Pago cuando falta su factura.
 pagos_whoosh = st.session_state.get("gmail_pagos_whoosh", [])
-if not gmail_invoices and pagos_whoosh:
+pagos_sin_factura = [
+    pago for pago in pagos_whoosh
+    if not any(
+        "whoosh" in str(factura.get("supplier") or "").casefold()
+        and factura.get("date") == pago["date"]
+        and factura.get("total") is not None
+        and round(float(factura["total"])) == round(float(pago["amount"]))
+        for factura in gmail_invoices
+    )
+]
+if pagos_sin_factura:
     st.markdown('<div class="step-label">03 · WHOOSH payment notice</div>', unsafe_allow_html=True)
-    pago = pagos_whoosh[-1]
+    opciones_pago = {
+        f'{pago["date"]} {pago.get("time") or ""} · ${pago["amount"]:,.0f} · Op. {pago["operation_id"]}': pago
+        for pago in pagos_sin_factura
+    }
+    etiqueta_pago = st.selectbox(
+        "WHOOSH payments without a matching invoice",
+        list(opciones_pago),
+        key="whoosh_payment_choice",
+    )
+    pago = opciones_pago[etiqueta_pago]
     with st.container(border=True):
         st.markdown("**WHOOSH CO · Mercado Pago**")
         st.caption(f"Payment notice · {pago['date']} {pago.get('time') or ''} · Operation {pago['operation_id']}")
         st.markdown(f"### ${pago['amount']:,.0f} COP")
-        st.warning("No electronic invoice was detected. This fallback uses the Mercado Pago payment notice.")
+        st.warning("No matching electronic invoice was detected in the Gmail search. This fallback uses the Mercado Pago payment notice.")
         st.markdown("**Memo**")
         st.code("SERVICIO DE ALQUILER DE PATINETA ELÉCTRICA")
         if selected_id:
@@ -1108,13 +1149,23 @@ if not gmail_invoices and pagos_whoosh:
                 categorias_whoosh = traer_categorias(budget_id)
                 nombres_whoosh = [item["nombre"] for item in categorias_whoosh]
                 ids_whoosh = {item["nombre"]: item["id"] for item in categorias_whoosh}
-                categoria_whoosh = st.selectbox("YNAB category", nombres_whoosh, key=f"whoosh_category_{pago['operation_id']}")
-                if st.button("Record WHOOSH payment in YNAB", type="primary", use_container_width=True, key=f"whoosh_send_{pago['operation_id']}"):
-                    fila = [{"category_id": ids_whoosh[categoria_whoosh], "proveedor": "WHOOSH CO", "precio": pago["amount"], "fecha": pago["date"], "producto": "SERVICIO DE ALQUILER DE PATINETA ELÉCTRICA"}]
-                    with st.spinner("Recording WHOOSH payment in YNAB…"):
-                        creadas = crear_transacciones(budget_id, selected_id, fila)
-                    ids = [item.get("id") for item in creadas if item.get("id")]
-                    _render_transaction_status("WHOOSH payment recorded in YNAB.", ids)
+                if not nombres_whoosh:
+                    st.error("No active YNAB categories are available.")
+                else:
+                    categoria_whoosh = st.selectbox("YNAB category", nombres_whoosh, key=f"whoosh_category_{pago['operation_id']}")
+                    existentes = _buscar_transaccion_whoosh_existente(budget_id, selected_id, pago)
+                    if len(existentes) == 1:
+                        _render_transaction_status("This WHOOSH payment is already recorded in YNAB.", existentes[0]["id"])
+                    elif len(existentes) > 1:
+                        st.error("More than one matching WHOOSH transaction already exists. No additional transaction will be created.")
+                    elif st.button("Record WHOOSH payment in YNAB", type="primary", use_container_width=True, key=f"whoosh_send_{pago['operation_id']}"):
+                        fila = [{"category_id": ids_whoosh[categoria_whoosh], "proveedor": "WHOOSH CO", "precio": pago["amount"], "fecha": pago["date"], "producto": "SERVICIO DE ALQUILER DE PATINETA ELÉCTRICA"}]
+                        with st.spinner("Recording WHOOSH payment in YNAB…"):
+                            creadas = crear_transacciones(budget_id, selected_id, fila)
+                        if len(creadas) != 1 or not creadas[0].get("id"):
+                            st.error("YNAB did not return a confirmed transaction ID. Check YNAB before retrying.")
+                        else:
+                            _render_transaction_status("WHOOSH payment recorded in YNAB.", creadas[0]["id"])
             except Exception as exc:
                 _render_monitor_error(exc)
         else:
