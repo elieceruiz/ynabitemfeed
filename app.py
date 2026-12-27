@@ -1127,6 +1127,16 @@ for indice, pago in enumerate(pagos_sin_factura):
         "label": f"WHOOSH CO · ${pago['amount']:,.0f} · {pago['date']}{sufijo_hora}",
     })
 
+# Intercalar facturas y respaldos cronológicamente; no dejar WHOOSH al final.
+opciones_documento.sort(
+    key=lambda opcion: (
+        opcion.get("pago", {}).get("date")
+        if opcion["tipo"] == "whoosh"
+        else gmail_invoices[opcion["indice"]].get("date")
+    ) or "",
+    reverse=True,
+)
+
 if opciones_documento:
     selected_document_index = st.selectbox(
         "Invoices found",
