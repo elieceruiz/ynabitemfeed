@@ -1094,26 +1094,7 @@ for attachment in gmail_files:
     except Exception:
         continue
 
-if gmail_invoices:
-    labels = [
-        f"{entry['label']} · {entry['date']}"
-        for entry in gmail_invoices
-    ]
-    selected_index = st.selectbox(
-        "Invoices found", range(len(gmail_invoices)),
-        format_func=lambda index: labels[index], key="gmail_invoice_choice",
-    )
-    invoice = gmail_invoices[selected_index]
-elif st.session_state.get("gmail_archivos") is not None:
-    st.info("No valid invoice XML files were found in those attachments.")
-else:
-    st.caption("This search uses read-only access to Gmail.")
-
-if invoice and not invoice.get("items"):
-    st.warning("The file was opened, but it contains no valid product lines.")
-
-
-# Respaldo WHOOSH: confirmación de Mercado Pago cuando falta su factura.
+# Un único selector reúne facturas XML y respaldos WHOOSH de Mercado Pago.
 pagos_whoosh = st.session_state.get("gmail_pagos_whoosh", [])
 pagos_sin_factura = [
     pago for pago in pagos_whoosh
@@ -1125,51 +1106,116 @@ pagos_sin_factura = [
         for factura in gmail_invoices
     )
 ]
-if pagos_sin_factura:
-    st.markdown('<div class="step-label">03 · WHOOSH payment notice</div>', unsafe_allow_html=True)
-    opciones_pago = {
-        f'{pago["date"]} {pago.get("time") or ""} · ${pago["amount"]:,.0f} · Op. {pago["operation_id"]}': pago
-        for pago in pagos_sin_factura
-    }
-    etiqueta_pago = st.selectbox(
-        "WHOOSH payments without a matching invoice",
-        list(opciones_pago),
-        key="whoosh_payment_choice",
+
+opciones_documento = []
+for indice, factura in enumerate(gmail_invoices):
+    opciones_documento.append({
+        "tipo": "factura",
+        "indice": indice,
+        "label": f"{factura['label']} · {factura['date']}",
+    })
+for indice, pago in enumerate(pagos_sin_factura):
+    hora = str(pago.get("time") or "").strip()
+    if hora:
+        partes_hora = hora.split(":")
+        hora = ":".join(partes_hora[:3]) if len(partes_hora) >= 3 else f"{hora}:00"
+    sufijo_hora = f" ({hora})" if hora else ""
+    opciones_documento.append({
+        "tipo": "whoosh",
+        "indice": indice,
+        "pago": pago,
+        "label": f"WHOOSH CO · ${pago['amount']:,.0f} · {pago['date']}{sufijo_hora}",
+    })
+
+if opciones_documento:
+    selected_document_index = st.selectbox(
+        "Invoices found",
+        range(len(opciones_documento)),
+        format_func=lambda index: opciones_documento[index]["label"],
+        key="gmail_invoice_choice",
     )
-    pago = opciones_pago[etiqueta_pago]
-    with st.container(border=True):
-        st.markdown("**WHOOSH CO · Mercado Pago**")
-        st.caption(f"Payment notice · {pago['date']} {pago.get('time') or ''} · Operation {pago['operation_id']}")
-        st.markdown(f"### ${pago['amount']:,.0f} COP")
-        st.warning("No matching electronic invoice was detected in the Gmail search. This fallback uses the Mercado Pago payment notice.")
-        st.markdown("**Memo**")
-        st.code("SERVICIO DE ALQUILER DE PATINETA ELÉCTRICA")
-        if selected_id:
-            try:
-                categorias_whoosh = traer_categorias(budget_id)
-                nombres_whoosh = [item["nombre"] for item in categorias_whoosh]
-                ids_whoosh = {item["nombre"]: item["id"] for item in categorias_whoosh}
-                if not nombres_whoosh:
-                    st.error("No active YNAB categories are available.")
-                else:
-                    categoria_whoosh = st.selectbox("YNAB category", nombres_whoosh, key=f"whoosh_category_{pago['operation_id']}")
-                    existentes = _buscar_transaccion_whoosh_existente(budget_id, selected_id, pago)
-                    if len(existentes) == 1:
-                        _render_transaction_status("This WHOOSH payment is already recorded in YNAB.", existentes[0]["id"])
-                    elif len(existentes) > 1:
-                        st.error("More than one matching WHOOSH transaction already exists. No additional transaction will be created.")
-                    elif st.button("Record WHOOSH payment in YNAB", type="primary", use_container_width=True, key=f"whoosh_send_{pago['operation_id']}"):
-                        fila = [{"category_id": ids_whoosh[categoria_whoosh], "proveedor": "WHOOSH CO", "precio": pago["amount"], "fecha": pago["date"], "producto": "SERVICIO DE ALQUILER DE PATINETA ELÉCTRICA"}]
-                        with st.spinner("Recording WHOOSH payment in YNAB…"):
-                            creadas = crear_transacciones(budget_id, selected_id, fila)
-                        if len(creadas) != 1 or not creadas[0].get("id"):
-                            st.error("YNAB did not return a confirmed transaction ID. Check YNAB before retrying.")
-                        else:
-                            _render_transaction_status("WHOOSH payment recorded in YNAB.", creadas[0]["id"])
-            except Exception as exc:
-                _render_monitor_error(exc)
-        else:
-            st.warning("Select an active YNAB account before continuing.")
+    documento_seleccionado = opciones_documento[selected_document_index]
+    if documento_seleccionado["tipo"] == "factura":
+        invoice = gmail_invoices[documento_seleccionado["indice"]]
+    else:
+        pago = documento_seleccionado["pago"]
+        with st.container(border=True):
+            st.markdown("**WHOOSH CO · Mercado Pago**")
+            st.caption(
+                f"Payment notice · {pago['date']} {pago.get('time') or ''} "
+                f"· Operation {pago['operation_id']}"
+            )
+            st.markdown(f"### ${pago['amount']:,.0f} COP")
+            st.warning(
+                "No matching electronic invoice was detected in the Gmail search. "
+                "This fallback uses the Mercado Pago payment notice."
+            )
+            st.markdown("**Memo**")
+            st.code("SERVICIO DE ALQUILER DE PATINETA ELÉCTRICA")
+            if selected_id:
+                try:
+                    categorias_whoosh = traer_categorias(budget_id)
+                    nombres_whoosh = [item["nombre"] for item in categorias_whoosh]
+                    ids_whoosh = {item["nombre"]: item["id"] for item in categorias_whoosh}
+                    if not nombres_whoosh:
+                        st.error("No active YNAB categories are available.")
+                    else:
+                        categoria_whoosh = st.selectbox(
+                            "YNAB category",
+                            nombres_whoosh,
+                            key=f"whoosh_category_{pago['operation_id']}",
+                        )
+                        existentes = _buscar_transaccion_whoosh_existente(
+                            budget_id, selected_id, pago
+                        )
+                        if len(existentes) == 1:
+                            _render_transaction_status(
+                                "This WHOOSH payment is already recorded in YNAB.",
+                                existentes[0]["id"],
+                            )
+                        elif len(existentes) > 1:
+                            st.error(
+                                "More than one matching WHOOSH transaction already exists. "
+                                "No additional transaction will be created."
+                            )
+                        elif st.button(
+                            "Record WHOOSH payment in YNAB",
+                            type="primary",
+                            use_container_width=True,
+                            key=f"whoosh_send_{pago['operation_id']}",
+                        ):
+                            fila = [{
+                                "category_id": ids_whoosh[categoria_whoosh],
+                                "proveedor": "WHOOSH CO",
+                                "precio": pago["amount"],
+                                "fecha": pago["date"],
+                                "producto": "SERVICIO DE ALQUILER DE PATINETA ELÉCTRICA",
+                            }]
+                            with st.spinner("Recording WHOOSH payment in YNAB…"):
+                                creadas = crear_transacciones(
+                                    budget_id, selected_id, fila
+                                )
+                            if len(creadas) != 1 or not creadas[0].get("id"):
+                                st.error(
+                                    "YNAB did not return a confirmed transaction ID. "
+                                    "Check YNAB before retrying."
+                                )
+                            else:
+                                _render_transaction_status(
+                                    "WHOOSH payment recorded in YNAB.",
+                                    creadas[0]["id"],
+                                )
+                except Exception as exc:
+                    _render_monitor_error(exc)
+            else:
+                st.warning("Select an active YNAB account before continuing.")
+elif st.session_state.get("gmail_archivos") is not None:
+    st.info("No valid invoice XML files or eligible WHOOSH payment notices were found.")
+else:
+    st.caption("This search uses read-only access to Gmail.")
+
+if invoice and not invoice.get("items"):
+    st.warning("The file was opened, but it contains no valid product lines.")
 
 # PASO 3 — REVISIÓN: a partir de aquí ambos orígenes comparten el proceso.
 # Se revisan los datos de cabecera, se clasifican productos y se confirma el envío.
