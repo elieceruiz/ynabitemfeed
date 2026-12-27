@@ -4,7 +4,7 @@ import re
 import xml.etree.ElementTree as ET
 
 
-def _parsear_importe(valor):
+def _parsear_importe(valor, formato_local=False):
     """Interpreta importes UBL y formatos locales como 3.840,00."""
     if valor is None:
         return None
@@ -21,6 +21,9 @@ def _parsear_importe(valor):
             texto = texto.replace(",", "")
     elif "," in texto:
         texto = texto.replace(".", "").replace(",", ".")
+    elif formato_local and re.fullmatch(r"-?\d{1,3}(?:\.\d{3})+", texto):
+        # En notas POS colombianas, 3.840 sin decimales representa 3840.
+        texto = texto.replace(".", "")
 
     try:
         return float(texto)
@@ -169,7 +172,7 @@ def leer_factura(xml_file):
         # 1️⃣ POS supermercados (D1, Ara, Éxito): puede venir como 3.840,00.
         precio_node = line.find(".//{*}Note[@languageLocaleID='linea1']")
         precio_valor = (
-            _parsear_importe(precio_node.text)
+            _parsear_importe(precio_node.text, formato_local=True)
             if precio_node is not None and precio_node.text
             else None
         )
