@@ -291,6 +291,24 @@ class InvoiceLocaleAndTimeRegressionTests(unittest.TestCase):
         self.assertEqual(items[0]["hora"], "15:25:10")
         self.assertEqual(total, 3840.0)
 
+    def test_parses_whole_peso_colombian_pos_amount_without_decimal_comma(self):
+        import io
+        from parser_xml import leer_factura
+
+        xml = b"""<Invoice>
+            <IssueDate>2026-12-22</IssueDate>
+            <IssueTime>15:25:10-05:00</IssueTime>
+            <InvoiceLine>
+                <InvoicedQuantity>1</InvoicedQuantity>
+                <Item><Description>Producto</Description></Item>
+                <Note languageLocaleID="linea1">3.840</Note>
+            </InvoiceLine>
+            <LegalMonetaryTotal><PayableAmount>3840.00</PayableAmount></LegalMonetaryTotal>
+        </Invoice>"""
+
+        items, _, _, _ = leer_factura(io.BytesIO(xml))
+        self.assertEqual(items[0]["precio"], 3840.0)
+
     def test_invalid_pos_amount_falls_back_to_line_subtotal_plus_tax(self):
         import io
         from parser_xml import leer_factura
