@@ -1209,7 +1209,8 @@ if opciones_documento:
                             }]
                             with st.spinner("Recording WHOOSH payment in YNAB…"):
                                 creadas = crear_transacciones(
-                                    budget_id, selected_id, fila
+                                    budget_id, selected_id, fila,
+                                    single_item_green_flag=True,
                                 )
                             if len(creadas) != 1 or not creadas[0].get("id"):
                                 st.error(
@@ -1391,7 +1392,10 @@ if invoice and invoice.get("items"):
         } for item in selections]
         try:
             with st.spinner("Recording invoice in YNAB…"):
-                created = crear_transacciones(budget_id, selected_id, rows)
+                created = crear_transacciones(
+                    budget_id, selected_id, rows,
+                    single_item_green_flag=True,
+                )
             memory_errors = 0
             for item in selections:
                 try:
