@@ -1,6 +1,7 @@
 """Factura → YNAB: interfaz minimalista para importar y clasificar facturas."""
 import html
 import io
+import math
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 
@@ -1093,12 +1094,8 @@ if invoice and not invoice.get("items"):
 if invoice and invoice.get("items"):
     items = invoice["items"]
 
-    # La hora del item corresponde exclusivamente a la recepción del correo
-    # en Gmail, no a IssueTime declarado por el emisor dentro del XML.
-    hora_recepcion = invoice.get("received_time")
-    for item in items:
-        item["hora"] = hora_recepcion
-
+    # La hora mostrada y guardada en el memo procede de IssueTime
+    # de la factura UBL, con segundos; no de la recepción del correo.
     # Segunda barrera de normalización: los nombres se limpian justo antes
     # de mostrarlos, consultar la memoria de categorías y preparar el memo
     # de YNAB. Así también se corrigen facturas ya cargadas en el flujo de UI.
@@ -1182,11 +1179,15 @@ if invoice and invoice.get("items"):
 
     st.markdown('<div class="step-label">Confirmation</div>', unsafe_allow_html=True)
 
-    # Ajusta el verbo y el sustantivo según la cantidad real de transacciones.
-    # El caso cero se expresa de forma explícita para no mostrar una promesa
-    # de creación cuando todavía no hay productos seleccionados.
+    # No anunciar ni permitir el envío de una factura con importes inválidos.
+    importes_invalidos = [
+        item for item in selections
+        if not math.isfinite(item["precio"]) or item["precio"] <= 0
+    ]
     cantidad_transacciones = len(selections)
-    if cantidad_transacciones == 0:
+    if importes_invalidos:
+        mensaje_confirmacion = "No transactions will be created until all item amounts are valid"
+    elif cantidad_transacciones == 0:
         mensaje_confirmacion = "No transactions will be created in"
     elif cantidad_transacciones == 1:
         mensaje_confirmacion = "**1 transaction** will be created in"
@@ -1219,7 +1220,18 @@ if invoice and invoice.get("items"):
 
     # ENVÍO: una única acción explícita del usuario crea las transacciones.
     # La memoria de categorías se actualiza después de la confirmación de YNAB.
-    if st.button("Send invoice to YNAB", type="primary", use_container_width=True, disabled=not selections):
+    if importes_invalidos:
+        st.warning(
+            "At least one product has an invalid or zero amount. "
+            "Check the invoice XML before sending it to YNAB."
+        )
+
+    if st.button(
+        "Send invoice to YNAB",
+        type="primary",
+        use_container_width=True,
+        disabled=(not selections or bool(importes_invalidos)),
+    ):
         if not fecha:
             st.error("The invoice has no valid date and will not be submitted.")
             st.stop()
