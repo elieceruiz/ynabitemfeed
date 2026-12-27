@@ -258,8 +258,101 @@ class ProductDescriptionCleaningTests(unittest.TestCase):
         )
         self.assertEqual(items[0]["precio"], 28325.0)
         self.assertEqual(items[0]["cantidad"], 1.0)
-        self.assertEqual(items[0]["hora"], "14:37")
+        self.assertEqual(items[0]["hora"], "14:37:52")
 
+
+class InvoiceLocaleAndTimeRegressionTests(unittest.TestCase):
+    def test_parses_exito_localized_line_amount_and_invoice_seconds(self):
+        import io
+        from parser_xml import leer_factura
+
+        xml = b"""<?xml version="1.0" encoding="UTF-8"?>
+        <Invoice>
+            <IssueDate>2026-12-22</IssueDate>
+            <IssueTime>15:25:10-05:00</IssueTime>
+            <AccountingSupplierParty>
+                <Party><PartyLegalEntity><RegistrationName>ALMACENES EXITO S.A</RegistrationName></PartyLegalEntity></Party>
+            </AccountingSupplierParty>
+            <InvoiceLine>
+                <InvoicedQuantity>1</InvoicedQuantity>
+                <Item><Description>Toallita Humeda co</Description></Item>
+                <Note languageLocaleID="linea1">3.840,00</Note>
+                <LineExtensionAmount>3226.89</LineExtensionAmount>
+                <TaxTotal><TaxAmount>613.11</TaxAmount></TaxTotal>
+            </InvoiceLine>
+            <LegalMonetaryTotal><PayableAmount>3840.00</PayableAmount></LegalMonetaryTotal>
+        </Invoice>"""
+
+        items, date, supplier, total = leer_factura(io.BytesIO(xml))
+
+        self.assertEqual(date, "2026-12-22")
+        self.assertEqual(supplier, "ALMACENES EXITO S.A")
+        self.assertEqual(items[0]["precio"], 3840.0)
+        self.assertEqual(items[0]["hora"], "15:25:10")
+        self.assertEqual(total, 3840.0)
+
+    def test_invalid_pos_amount_falls_back_to_line_subtotal_plus_tax(self):
+        import io
+        from parser_xml import leer_factura
+
+        xml = b"""<Invoice>
+            <IssueDate>2026-12-22</IssueDate>
+            <IssueTime>15:25:10-05:00</IssueTime>
+            <InvoiceLine>
+                <InvoicedQuantity>1</InvoicedQuantity>
+                <Item><Description>Producto</Description></Item>
+                <Note languageLocaleID="linea1">importe-no-valido</Note>
+                <LineExtensionAmount>3226.89</LineExtensionAmount>
+                <TaxTotal><TaxAmount>613.11</TaxAmount></TaxTotal>
+            </InvoiceLine>
+            <LegalMonetaryTotal><PayableAmount>3840.00</PayableAmount></LegalMonetaryTotal>
+        </Invoice>"""
+
+        items, _, _, _ = leer_factura(io.BytesIO(xml))
+        self.assertEqual(items[0]["precio"], 3840.0)
+
+    def test_invoice_time_without_seconds_is_normalized_to_hh_mm_ss(self):
+        import io
+        from parser_xml import leer_factura
+
+        xml = b"""<Invoice>
+            <IssueDate>2026-12-22</IssueDate>
+            <IssueTime>09:07-05:00</IssueTime>
+            <InvoiceLine>
+                <InvoicedQuantity>1</InvoicedQuantity>
+                <Item><Description>Producto</Description></Item>
+                <LineExtensionAmount>1000.00</LineExtensionAmount>
+            </InvoiceLine>
+            <LegalMonetaryTotal><PayableAmount>1000.00</PayableAmount></LegalMonetaryTotal>
+        </Invoice>"""
+
+        items, _, _, _ = leer_factura(io.BytesIO(xml))
+        self.assertEqual(items[0]["hora"], "09:07:00")
+
+    def test_attached_document_uses_embedded_invoice_time_not_container_time(self):
+        import io
+        from parser_xml import leer_factura
+
+        xml = b"""<AttachedDocument>
+          <IssueTime>20:25:17-05:00</IssueTime>
+          <Attachment><ExternalReference><Description><![CDATA[
+            <Invoice>
+              <IssueDate>2026-12-22</IssueDate>
+              <IssueTime>15:25:10-05:00</IssueTime>
+              <InvoiceLine>
+                <InvoicedQuantity>1</InvoicedQuantity>
+                <Item><Description>Producto</Description></Item>
+                <Note languageLocaleID="linea1">3.840,00</Note>
+              </InvoiceLine>
+              <LegalMonetaryTotal><PayableAmount>3840.00</PayableAmount></LegalMonetaryTotal>
+            </Invoice>
+          ]]></Description></ExternalReference></Attachment>
+        </AttachedDocument>"""
+
+        items, _, _, total = leer_factura(io.BytesIO(xml))
+        self.assertEqual(items[0]["hora"], "15:25:10")
+        self.assertEqual(items[0]["precio"], 3840.0)
+        self.assertEqual(total, 3840.0)
 
 
 if __name__ == "__main__":
