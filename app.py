@@ -137,7 +137,11 @@ def _buscar_transaccion_whoosh_existente(budget_id, account_id, pago):
         params={"since_date": pago["date"]},
     )
     expected_amount = _a_milliunits(pago["amount"])
-    memo = "SERVICIO DE ALQUILER DE PATINETA ELÉCTRICA"
+    hora = str(pago.get("time") or "").strip()
+    if hora:
+        partes_hora = hora.split(":")
+        hora = ":".join(partes_hora[:3]) if len(partes_hora) >= 3 else f"{hora}:00"
+    memo = "SERVICIO DE ALQUILER DE PATINETA ELÉCTRICA" + (f" ({hora})" if hora else "")
     return [
         tx for tx in data.get("transactions", [])
         if not tx.get("deleted", False)
@@ -1155,8 +1159,15 @@ if opciones_documento:
                 "No matching electronic invoice was detected in the Gmail search. "
                 "This fallback uses the Mercado Pago payment notice."
             )
+            hora_pago = str(pago.get("time") or "").strip()
+            if hora_pago:
+                partes_hora = hora_pago.split(":")
+                hora_pago = ":".join(partes_hora[:3]) if len(partes_hora) >= 3 else f"{hora_pago}:00"
+            memo_whoosh = "SERVICIO DE ALQUILER DE PATINETA ELÉCTRICA" + (
+                f" ({hora_pago})" if hora_pago else ""
+            )
             st.markdown("**Memo**")
-            st.code("SERVICIO DE ALQUILER DE PATINETA ELÉCTRICA")
+            st.code(memo_whoosh)
             if selected_id:
                 try:
                     categorias_whoosh = traer_categorias(budget_id)
@@ -1194,7 +1205,7 @@ if opciones_documento:
                                 "proveedor": "WHOOSH CO",
                                 "precio": pago["amount"],
                                 "fecha": pago["date"],
-                                "producto": "SERVICIO DE ALQUILER DE PATINETA ELÉCTRICA",
+                                "producto": memo_whoosh,
                             }]
                             with st.spinner("Recording WHOOSH payment in YNAB…"):
                                 creadas = crear_transacciones(
