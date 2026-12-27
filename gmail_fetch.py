@@ -125,3 +125,51 @@ def extraer_xml(archivo):
             return None
 
     return None
+
+
+def buscar_pagos_whoosh(service, dias):
+    """Busca confirmaciones de Mercado Pago de WHOOSH sin exigir adjuntos."""
+    import re
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    meses = {"enero":1,"febrero":2,"marzo":3,"abril":4,"mayo":5,"junio":6,"julio":7,"agosto":8,"septiembre":9,"octubre":10,"noviembre":11,"diciembre":12}
+    def leer_partes(parts):
+        textos = []
+        for part in parts or []:
+            data = (part.get("body") or {}).get("data")
+            if data and part.get("mimeType") in ("text/plain", "text/html"):
+                textos.append(_decodificar_adjunto(data).decode("utf-8", errors="replace"))
+            textos.extend(leer_partes(part.get("parts", [])))
+        return " ".join(textos)
+    pagos, token = [], None
+    while True:
+        response = service.users().messages().list(userId="me", q=f"newer_than:{int(dias)}d from:info@mercadopago.com.co WHOOSH", maxResults=100, pageToken=token).execute()
+        for message in response.get("messages", []):
+            detail = service.users().messages().get(userId="me", id=message["id"], format="full").execute()
+            payload = detail.get("payload", {})
+            body = re.sub(r"<[^>]+>", " ", leer_partes(payload.get("parts") or [payload]))
+            body = re.sub(r"\s+", " ", body)
+            if "WHOOSH" not in body.upper() or "Pago aprobado" not in body:
+                continue
+            amount = re.search(r"Pagaste\s*\$\s*([\d.,]+)", body, re.I)
+            operation = re.search(r"N\.?\s*°?\s*de operación\s*([0-9]+)", body, re.I)
+            date_time = re.search(r"(\d{1,2}) de ([a-záéíóú]+) a las (\d{1,2}:\d{2})\s*hs", body, re.I)
+            if not amount or not operation:
+                continue
+            try:
+                value = float(amount.group(1).replace(".", "").replace(",", "."))
+                received = datetime.fromtimestamp(int(detail.get("internalDate", "0"))/1000, tz=ZoneInfo("America/Bogota"))
+            except (ValueError, TypeError, OverflowError):
+                continue
+            date, time = received.date().isoformat(), None
+            if date_time and meses.get(date_time.group(2).casefold()):
+                try:
+                    date = received.replace(month=meses[date_time.group(2).casefold()], day=int(date_time.group(1))).date().isoformat()
+                    time = date_time.group(3)
+                except ValueError:
+                    pass
+            pagos.append({"merchant":"WHOOSH CO","amount":value,"date":date,"time":time,"operation_id":operation.group(1),"message_id":message["id"]})
+        token = response.get("nextPageToken")
+        if not token:
+            break
+    return pagos
