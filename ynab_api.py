@@ -267,8 +267,8 @@ def _a_milliunits(amount):
     return -int(value)
 
 
-def crear_transacciones(budget_id, account_id, rows):
-    """Crea todos los items de una factura en una sola petición a YNAB."""
+def crear_transacciones(budget_id, account_id, rows, *, single_item_green_flag=False):
+    """Crea transacciones; los flujos de factura pueden activar la bandera verde para un único ítem."""
     if not budget_id or not account_id:
         raise ValueError("Falta seleccionar el presupuesto o la cuenta de YNAB.")
     if not rows:
@@ -291,10 +291,13 @@ def crear_transacciones(budget_id, account_id, rows):
             "category_id": row["category_id"],
             "cleared": "cleared",
         }
-        # flag_color es opcional: no altera el comportamiento de las facturas
-        # existentes que no solicitan un color.
-        if row.get("flag_color"):
-            transaction["flag_color"] = row["flag_color"]
+        # Regla compartida de facturas: un único ítem lleva bandera verde.
+        # Es opt-in para no cambiar recargas, viajes u otros flujos ajenos a facturas.
+        flag_color = row.get("flag_color")
+        if not flag_color and single_item_green_flag and len(rows) == 1:
+            flag_color = "green"
+        if flag_color:
+            transaction["flag_color"] = flag_color
         payload_rows.append(transaction)
 
     data = _post(
