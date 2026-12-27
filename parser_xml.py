@@ -4,6 +4,33 @@ import re
 import xml.etree.ElementTree as ET
 
 
+def _parsear_importe(valor, formato_local=False):
+    """Interpreta importes UBL y formatos locales como 3.840,00."""
+    if valor is None:
+        return None
+
+    texto = str(valor).strip().replace(" ", "")
+    if not texto:
+        return None
+
+    # Si aparecen ambos separadores, el último es el separador decimal.
+    if "," in texto and "." in texto:
+        if texto.rfind(",") > texto.rfind("."):
+            texto = texto.replace(".", "").replace(",", ".")
+        else:
+            texto = texto.replace(",", "")
+    elif "," in texto:
+        texto = texto.replace(".", "").replace(",", ".")
+    elif formato_local and re.fullmatch(r"-?\d{1,3}(?:\.\d{3})+", texto):
+        # En notas POS colombianas, 3.840 sin decimales representa 3840.
+        texto = texto.replace(".", "")
+
+    try:
+        return float(texto)
+    except (TypeError, ValueError):
+        return None
+
+
 def limpiar_descripcion_producto(descripcion):
     """
     Elimina una repetición literal consecutiva al final de una descripción.
@@ -95,16 +122,23 @@ def leer_factura(xml_file):
         fecha = fecha_node.text.strip()
 
 
-    # IssueTime en UBL contiene la hora local de emisión; conservar HH:MM
-    # en formato de 24 horas, ignorando segundos y el sufijo de zona horaria.
+    # IssueTime pertenece a la factura UBL embebida, no al contenedor
+    # AttachedDocument ni a la hora de recepción del correo.
+    # Se conserva HH:MM:SS y se acepta un sufijo de zona horaria.
     hora_emision = None
     hora_node = invoice_root.find(".//{*}IssueTime")
     if hora_node is not None and hora_node.text:
-        coincidencia_hora = re.match(r"^(\d{2}):(\d{2})", hora_node.text.strip())
+        coincidencia_hora = re.match(
+            r"^(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?",
+            hora_node.text.strip(),
+        )
         if coincidencia_hora:
-            hora, minuto = map(int, coincidencia_hora.groups())
-            if 0 <= hora <= 23 and 0 <= minuto <= 59:
-                hora_emision = f"{hora:02d}:{minuto:02d}"
+            hora, minuto, segundo = coincidencia_hora.groups()
+            hora = int(hora)
+            minuto = int(minuto)
+            segundo = int(segundo or 0)
+            if 0 <= hora <= 23 and 0 <= minuto <= 59 and 0 <= segundo <= 59:
+                hora_emision = f"{hora:02d}:{minuto:02d}:{segundo:02d}"
 
     proveedor = "Proveedor desconocido"
 
@@ -135,48 +169,43 @@ def leer_factura(xml_file):
             cantidad_valor = 1
 
 
-        precio_valor = 0
-
-        # 1️⃣ POS supermercados (D1, Ara)
+        # 1️⃣ POS supermercados (D1, Ara, Éxito): puede venir como 3.840,00.
         precio_node = line.find(".//{*}Note[@languageLocaleID='linea1']")
+        precio_valor = (
+            _parsear_importe(precio_node.text, formato_local=True)
+            if precio_node is not None and precio_node.text
+            else None
+        )
 
-        if precio_node is not None and precio_node.text:
-            try:
-                precio_valor = float(precio_node.text)
-            except:
-                precio_valor = 0
-
-        else:
-
-            # 2️⃣ subtotal línea DIAN
+        # 2️⃣ Si el valor POS falta o no se puede interpretar, usar subtotal DIAN
+        # más impuestos de la línea. Un dato malformado no debe bloquear el fallback.
+        if precio_valor is None:
             subtotal_node = line.find(".//{*}LineExtensionAmount")
+            subtotal = (
+                _parsear_importe(subtotal_node.text)
+                if subtotal_node is not None and subtotal_node.text
+                else None
+            )
+            tax_node = line.find(".//{*}TaxAmount")
+            impuesto = (
+                _parsear_importe(tax_node.text)
+                if tax_node is not None and tax_node.text
+                else 0.0
+            )
+            if subtotal is not None:
+                precio_valor = subtotal + (impuesto or 0.0)
 
-            if subtotal_node is not None and subtotal_node.text:
+        # 3️⃣ Último fallback: precio unitario declarado por el emisor.
+        if precio_valor is None:
+            precio_node = line.find(".//{*}PriceAmount")
+            precio_valor = (
+                _parsear_importe(precio_node.text)
+                if precio_node is not None and precio_node.text
+                else None
+            )
 
-                try:
-                    precio_valor = float(subtotal_node.text)
-                except:
-                    precio_valor = 0
-
-                # sumar IVA si existe
-                tax_node = line.find(".//{*}TaxAmount")
-
-                if tax_node is not None and tax_node.text:
-                    try:
-                        precio_valor += float(tax_node.text)
-                    except:
-                        pass
-
-            else:
-
-                # 3️⃣ fallback
-                precio_node = line.find(".//{*}PriceAmount")
-
-                if precio_node is not None and precio_node.text:
-                    try:
-                        precio_valor = float(precio_node.text)
-                    except:
-                        precio_valor = 0
+        if precio_valor is None:
+            precio_valor = 0.0
 
 
         items.append({
@@ -192,10 +221,7 @@ def leer_factura(xml_file):
     total_node = invoice_root.find(".//{*}PayableAmount")
 
     if total_node is not None and total_node.text:
-        try:
-            total_factura = float(total_node.text)
-        except:
-            total_factura = None
+        total_factura = _parsear_importe(total_node.text)
 
 
     return items, fecha, proveedor, total_factura
