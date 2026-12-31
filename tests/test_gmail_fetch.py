@@ -146,5 +146,13 @@ class InvoiceTimeFallbackTests(unittest.TestCase):
         )
 
 
+class EmailReceiptTimeFormattingTests(unittest.TestCase):
+    def test_email_fallback_preserves_seconds(self):
+        self.assertEqual(
+            resolver_hora_factura("00:00:00", "21:55:39", "2026-12-30", "2026-12-30"),
+            ("21:55:39", "correo"),
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
