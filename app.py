@@ -1093,6 +1093,7 @@ for attachment in gmail_files:
                 "label": f"{supplier} · ${total:,.0f}" if total is not None else f"{supplier} · {date}",
                 "filename": attachment.get("filename", "factura.xml"),
                 "received_time": attachment.get("received_time"),
+                "received_date": attachment.get("received_date"),
                 "items": items, "date": date, "supplier": supplier, "total": total,
             })
     except Exception:
@@ -1308,7 +1309,18 @@ if invoice and invoice.get("items"):
             row_left, row_right = st.columns([4,1.35], vertical_alignment="center")
             with row_left:
                 hora = item.get("hora")
-                nombre_mostrado = f"{product} ({hora})" if hora else product
+                hora_es_recepcion = (
+                    hora in (None, "", "00:00:00")
+                    and invoice.get("received_time")
+                    and invoice.get("received_date") == fecha
+                )
+                if hora_es_recepcion:
+                    hora = invoice["received_time"]
+                nombre_mostrado = (
+                    f"{product} ({hora} · correo)" if hora_es_recepcion
+                    else f"{product} ({hora})" if hora
+                    else product
+                )
                 st.markdown(f'<div class="product-name">{html.escape(nombre_mostrado)}</div>', unsafe_allow_html=True)
             with row_right:
                 st.markdown(f'<div class="product-price">${price:,.0f}</div>', unsafe_allow_html=True)
@@ -1319,7 +1331,11 @@ if invoice and invoice.get("items"):
         selections.append({
             "producto": product_original, "precio": price, "categoria": category,
             "category_id": category_ids[category],
-            "memo": f"{product} ({hora})" if hora else product,
+            "memo": (
+                f"{product} ({hora} correo)" if hora_es_recepcion
+                else f"{product} ({hora})" if hora
+                else product
+            ),
         })
 
     st.markdown('<div class="step-label">Confirmation</div>', unsafe_allow_html=True)
