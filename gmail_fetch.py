@@ -120,7 +120,26 @@ def extraer_xml(archivo):
                     name for name in archive.namelist()
                     if name.casefold().endswith(".xml") and not name.endswith("/")
                 )
-                return archive.read(xml_names[0]) if xml_names else None
+
+                # Un ZIP puede incluir ApplicationResponse, AttachedDocument y
+                # otros XML auxiliares. No basta con tomar el primer nombre:
+                # validar cada candidato con el parser existente evita entregar
+                # a la aplicación un XML que no contiene una factura UBL válida.
+                from parser_xml import leer_factura
+
+                for xml_name in xml_names:
+                    try:
+                        xml_bytes = archive.read(xml_name)
+                        items, fecha, proveedor, _ = leer_factura(
+                            io.BytesIO(xml_bytes)
+                        )
+                    except (KeyError, OSError, RuntimeError):
+                        continue
+
+                    if items and fecha and proveedor:
+                        return xml_bytes
+
+                return None
         except (zipfile.BadZipFile, OSError, KeyError):
             return None
 
