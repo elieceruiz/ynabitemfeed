@@ -85,12 +85,15 @@ def obtener_adjuntos(service, dias):
             # (epoch en milisegundos). Se convierte a hora local de Colombia.
             internal_date = detail.get("internalDate")
             received_time = None
+            received_date = None
             if internal_date:
                 try:
-                    received_time = datetime.fromtimestamp(
+                    received_at = datetime.fromtimestamp(
                         int(internal_date) / 1000,
                         tz=ZoneInfo("America/Bogota"),
-                    ).strftime("%H:%M")
+                    )
+                    received_time = received_at.strftime("%H:%M")
+                    received_date = received_at.strftime("%Y-%m-%d")
                 except (TypeError, ValueError, OverflowError):
                     received_time = None
 
@@ -98,6 +101,7 @@ def obtener_adjuntos(service, dias):
             _recorrer_partes(parts, message["id"], service, archivos)
             for archivo in archivos[start:]:
                 archivo["received_time"] = received_time
+                archivo["received_date"] = received_date
 
         page_token = response.get("nextPageToken")
         if not page_token:
