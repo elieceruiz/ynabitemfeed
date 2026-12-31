@@ -2,7 +2,7 @@ import io
 import unittest
 import zipfile
 
-from gmail_fetch import extraer_xml
+from gmail_fetch import extraer_xml, resolver_hora_factura
 from parser_xml import leer_factura
 
 
@@ -107,6 +107,42 @@ class ZipInvoiceSelectionTests(unittest.TestCase):
     def test_non_xml_attachment_is_ignored(self):
         self.assertIsNone(
             extraer_xml({"filename": "factura.pdf", "data": b"PDF"})
+        )
+
+
+class InvoiceTimeFallbackTests(unittest.TestCase):
+    def test_keeps_valid_invoice_time(self):
+        self.assertEqual(
+            resolver_hora_factura("14:32:09", "21:55", "2026-12-30", "2026-12-30"),
+            ("14:32:09", "factura"),
+        )
+
+    def test_uses_email_time_when_invoice_time_is_midnight_same_day(self):
+        self.assertEqual(
+            resolver_hora_factura("00:00:00", "21:55", "2026-12-30", "2026-12-30"),
+            ("21:55", "correo"),
+        )
+
+    def test_uses_email_time_when_invoice_time_is_missing_same_day(self):
+        self.assertEqual(
+            resolver_hora_factura(None, "21:55", "2026-12-30", "2026-12-30"),
+            ("21:55", "correo"),
+        )
+
+    def test_does_not_use_email_time_when_dates_differ(self):
+        self.assertEqual(
+            resolver_hora_factura("00:00:00", "21:55", "2026-12-31", "2026-12-30"),
+            ("00:00:00", "factura"),
+        )
+
+    def test_does_not_invent_time_when_email_time_is_unavailable(self):
+        self.assertEqual(
+            resolver_hora_factura("00:00:00", None, "2026-12-30", "2026-12-30"),
+            ("00:00:00", "factura"),
+        )
+        self.assertEqual(
+            resolver_hora_factura(None, None, "2026-12-30", "2026-12-30"),
+            (None, None),
         )
 
 
