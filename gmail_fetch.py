@@ -133,7 +133,7 @@ def extraer_xml(archivo):
                         items, fecha, proveedor, _ = leer_factura(
                             io.BytesIO(xml_bytes)
                         )
-                    except (KeyError, OSError, RuntimeError):
+                    except (zipfile.BadZipFile, KeyError, OSError, RuntimeError):
                         continue
 
                     if items and fecha and proveedor:
