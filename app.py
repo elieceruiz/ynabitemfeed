@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 import streamlit as st
 
 from db import productos
-from gmail_fetch import conectar_gmail, obtener_adjuntos, extraer_xml, buscar_pagos_whoosh
+from gmail_fetch import conectar_gmail, obtener_adjuntos, extraer_xml, buscar_pagos_whoosh, resolver_hora_factura
 from parser_xml import leer_factura
 
 # La app puede arrancar aunque Streamlit Cloud conserve temporalmente una
@@ -1308,14 +1308,13 @@ if invoice and invoice.get("items"):
         with st.container(border=True):
             row_left, row_right = st.columns([4,1.35], vertical_alignment="center")
             with row_left:
-                hora = item.get("hora")
-                hora_es_recepcion = (
-                    hora in (None, "", "00:00:00")
-                    and invoice.get("received_time")
-                    and invoice.get("received_date") == fecha
+                hora, origen_hora = resolver_hora_factura(
+                    item.get("hora"),
+                    invoice.get("received_time"),
+                    invoice.get("received_date"),
+                    fecha,
                 )
-                if hora_es_recepcion:
-                    hora = invoice["received_time"]
+                hora_es_recepcion = origen_hora == "correo"
                 nombre_mostrado = (
                     f"{product} ({hora} · correo)" if hora_es_recepcion
                     else f"{product} ({hora})" if hora
