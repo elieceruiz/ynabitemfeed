@@ -110,6 +110,20 @@ def obtener_adjuntos(service, dias):
     return archivos
 
 
+
+def resolver_hora_factura(hora_factura, received_time, received_date, invoice_date):
+    """Devuelve la hora a mostrar y su origen sin alterar el dato UBL original.
+
+    La hora del correo solo sirve como referencia secundaria cuando la hora
+    UBL falta o es medianoche y la recepción ocurrió en la misma fecha local.
+    """
+    hora = str(hora_factura or "").strip()
+    hora_correo = str(received_time or "").strip()
+    if hora in ("", "00:00:00") and hora_correo and received_date == invoice_date:
+        return hora_correo, "correo"
+    return (hora or None), ("factura" if hora else None)
+
+
 def extraer_xml(archivo):
     filename = archivo.get("filename", "").casefold()
     data = archivo.get("data", b"")
