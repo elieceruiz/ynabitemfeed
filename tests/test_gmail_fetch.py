@@ -28,6 +28,18 @@ def invoice_xml():
     </Invoice>"""
 
 
+
+
+def attached_document_xml():
+    invoice = invoice_xml().decode("utf-8")
+    return (
+        '<AttachedDocument><IssueTime>20:25:17-05:00</IssueTime>'
+        '<Attachment><ExternalReference><Description><![CDATA['
+        + invoice
+        + ']]></Description></ExternalReference></Attachment></AttachedDocument>'
+    ).encode("utf-8")
+
+
 def make_zip(entries):
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
@@ -41,7 +53,7 @@ class ZipInvoiceSelectionTests(unittest.TestCase):
         auxiliary = b"""<?xml version="1.0"?><ApplicationResponse>
           <IssueDate>2026-12-22</IssueDate>
         </ApplicationResponse>"""
-        expected_invoice = invoice_xml()
+        expected_invoice = attached_document_xml()
         archive = make_zip([
             ("00-ApplicationResponse.xml", auxiliary),
             ("01-AttachedDocument.xml", expected_invoice),
