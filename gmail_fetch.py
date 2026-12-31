@@ -92,7 +92,7 @@ def obtener_adjuntos(service, dias):
                         int(internal_date) / 1000,
                         tz=ZoneInfo("America/Bogota"),
                     )
-                    received_time = received_at.strftime("%H:%M")
+                    received_time = received_at.strftime("%H:%M:%S")
                     received_date = received_at.strftime("%Y-%m-%d")
                 except (TypeError, ValueError, OverflowError):
                     received_time = None
