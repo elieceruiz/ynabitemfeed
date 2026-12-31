@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 import streamlit as st
 
 from db import productos
-from gmail_fetch import conectar_gmail, obtener_adjuntos, extraer_xml, buscar_pagos_whoosh
+from gmail_fetch import conectar_gmail, obtener_adjuntos, extraer_xml, buscar_pagos_whoosh, resolver_hora_factura
 from parser_xml import leer_factura
 
 # La app puede arrancar aunque Streamlit Cloud conserve temporalmente una
@@ -1093,6 +1093,7 @@ for attachment in gmail_files:
                 "label": f"{supplier} · ${total:,.0f}" if total is not None else f"{supplier} · {date}",
                 "filename": attachment.get("filename", "factura.xml"),
                 "received_time": attachment.get("received_time"),
+                "received_date": attachment.get("received_date"),
                 "items": items, "date": date, "supplier": supplier, "total": total,
             })
     except Exception:
@@ -1307,8 +1308,18 @@ if invoice and invoice.get("items"):
         with st.container(border=True):
             row_left, row_right = st.columns([4,1.35], vertical_alignment="center")
             with row_left:
-                hora = item.get("hora")
-                nombre_mostrado = f"{product} ({hora})" if hora else product
+                hora, origen_hora = resolver_hora_factura(
+                    item.get("hora"),
+                    invoice.get("received_time"),
+                    invoice.get("received_date"),
+                    fecha,
+                )
+                hora_es_recepcion = origen_hora == "correo"
+                nombre_mostrado = (
+                    f"{product} ({hora} · correo)" if hora_es_recepcion
+                    else f"{product} ({hora})" if hora
+                    else product
+                )
                 st.markdown(f'<div class="product-name">{html.escape(nombre_mostrado)}</div>', unsafe_allow_html=True)
             with row_right:
                 st.markdown(f'<div class="product-price">${price:,.0f}</div>', unsafe_allow_html=True)
@@ -1319,7 +1330,11 @@ if invoice and invoice.get("items"):
         selections.append({
             "producto": product_original, "precio": price, "categoria": category,
             "category_id": category_ids[category],
-            "memo": f"{product} ({hora})" if hora else product,
+            "memo": (
+                f"{product} ({hora} correo)" if hora_es_recepcion
+                else f"{product} ({hora})" if hora
+                else product
+            ),
         })
 
     st.markdown('<div class="step-label">Confirmation</div>', unsafe_allow_html=True)

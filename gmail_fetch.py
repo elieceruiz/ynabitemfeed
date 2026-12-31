@@ -85,12 +85,15 @@ def obtener_adjuntos(service, dias):
             # (epoch en milisegundos). Se convierte a hora local de Colombia.
             internal_date = detail.get("internalDate")
             received_time = None
+            received_date = None
             if internal_date:
                 try:
-                    received_time = datetime.fromtimestamp(
+                    received_at = datetime.fromtimestamp(
                         int(internal_date) / 1000,
                         tz=ZoneInfo("America/Bogota"),
-                    ).strftime("%H:%M")
+                    )
+                    received_time = received_at.strftime("%H:%M:%S")
+                    received_date = received_at.strftime("%Y-%m-%d")
                 except (TypeError, ValueError, OverflowError):
                     received_time = None
 
@@ -98,12 +101,27 @@ def obtener_adjuntos(service, dias):
             _recorrer_partes(parts, message["id"], service, archivos)
             for archivo in archivos[start:]:
                 archivo["received_time"] = received_time
+                archivo["received_date"] = received_date
 
         page_token = response.get("nextPageToken")
         if not page_token:
             break
 
     return archivos
+
+
+
+def resolver_hora_factura(hora_factura, received_time, received_date, invoice_date):
+    """Devuelve la hora a mostrar y su origen sin alterar el dato UBL original.
+
+    La hora del correo solo sirve como referencia secundaria cuando la hora
+    UBL falta o es medianoche y la recepción ocurrió en la misma fecha local.
+    """
+    hora = str(hora_factura or "").strip()
+    hora_correo = str(received_time or "").strip()
+    if hora in ("", "00:00:00") and hora_correo and received_date == invoice_date:
+        return hora_correo, "correo"
+    return (hora or None), ("factura" if hora else None)
 
 
 def extraer_xml(archivo):
@@ -120,7 +138,26 @@ def extraer_xml(archivo):
                     name for name in archive.namelist()
                     if name.casefold().endswith(".xml") and not name.endswith("/")
                 )
-                return archive.read(xml_names[0]) if xml_names else None
+
+                # Un ZIP puede incluir ApplicationResponse, AttachedDocument y
+                # otros XML auxiliares. No basta con tomar el primer nombre:
+                # validar cada candidato con el parser existente evita entregar
+                # a la aplicación un XML que no contiene una factura UBL válida.
+                from parser_xml import leer_factura
+
+                for xml_name in xml_names:
+                    try:
+                        xml_bytes = archive.read(xml_name)
+                        items, fecha, proveedor, _ = leer_factura(
+                            io.BytesIO(xml_bytes)
+                        )
+                    except (zipfile.BadZipFile, KeyError, OSError, RuntimeError):
+                        continue
+
+                    if items and fecha and proveedor:
+                        return xml_bytes
+
+                return None
         except (zipfile.BadZipFile, OSError, KeyError):
             return None
 
